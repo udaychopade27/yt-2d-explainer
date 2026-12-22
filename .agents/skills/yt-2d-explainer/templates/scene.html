@@ -394,6 +394,7 @@
 
   <script>
     let _countdownSec = 0;
+    let _duration = 0;
 
     window.setProgress = function (p) {
       const clamped = Math.max(0, Math.min(1, Number(p) || 0));
@@ -406,7 +407,7 @@
 
       const cdEl = document.getElementById("countdown-pill");
       if (_countdownSec > 0 && cdEl) {
-        const rem = Math.max(0, Math.ceil((1 - clamped) * _countdownSec));
+        const rem = Math.max(0, Math.ceil(_countdownSec - clamped * _duration));
         cdEl.textContent = `${rem}s`;
         cdEl.classList.toggle("urgent", rem <= 1);
       }
@@ -430,6 +431,7 @@
       const vtype = beat.visual_type === "ILLUSTRATION" ? "ILLUSTRATION" : "SVG_DIAGRAM";
       scene.setAttribute("data-visual", vtype);
 
+      _duration = Number(meta && meta.duration) || 0;
       _countdownSec = beat.countdown === true ? 3 : Number(beat.countdown || 0);
       const cdEl = document.getElementById("countdown-pill");
       cdEl.style.display = _countdownSec > 0 ? "inline-flex" : "none";

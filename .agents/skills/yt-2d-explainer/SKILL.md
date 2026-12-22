@@ -119,3 +119,6 @@ Keep valid `assets/beat_XX.png` and `data/narration.wav` cached—only re-run th
 - **Weak hook / phrasing:** Edit `beats.json` → re-run `retention_quality_gate.py` + Stage 2 (`voice.py` / `words.py`).
 - **Single bad SVG or illustration:** Fix that beat's `svg_code` or `assets/beat_XX.png` → run `render_2d.py <project> --beat <idx> --aspect 16:9` to refresh `preview_grid.png` without re-rendering other beats or TTS.
 - **Caption / styling tweak:** Edit `scene.html` → re-run `render_2d.py <project> --aspect <16:9|9:16>` (no TTS or image regeneration).
+
+## Growth V2 (opt-in feature branch)
+For a V2 episode, use the repository's docs/GROWTH_V2.md workflow and scripts/growth_v2.py. Treat static research and legacy scripts as unverified drafts. Never infer or invent analytics, claim approvals, expected CTR, or policy eligibility. V2 requires explicit human review and uses render_2d.py --v2. No automatic publishing.

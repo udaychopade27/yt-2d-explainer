@@ -14,7 +14,7 @@ import argparse, json, re, subprocess
 from difflib import SequenceMatcher
 from pathlib import Path
 
-norm = lambda w: re.sub(r'[^a-z0-9]+', '', w.lower())
+norm = lambda w: ''.join(c for c in w.casefold() if c.isalnum())
 
 
 def align(script_words, heard, t0, t1):
@@ -52,11 +52,14 @@ def inline_fallback(P, S):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('project'); ap.add_argument('--audio'); a = ap.parse_args()
-    P = Path(a.project); S = json.loads((P / 'script.json').read_text())
+    ap = argparse.ArgumentParser(); ap.add_argument('project'); ap.add_argument('--audio'); ap.add_argument('--model', default='small.en'); a = ap.parse_args()
+    P = Path(a.project); S = json.loads((P / 'script.json').read_text(encoding='utf-8'))
+    if not S.get('lines') or any(not any(norm(w) for w in ln['text'].split()) for ln in S['lines']):
+        raise SystemExit('Every script line must contain spoken words')
+    (P / 'data').mkdir(exist_ok=True)
     try:
         from faster_whisper import WhisperModel
-        model = WhisperModel('small.en', device='cpu', compute_type='int8')
+        model = WhisperModel(a.model, device='cpu', compute_type='int8')
     except Exception as e:
         if a.audio or not (P / 'data/lines.json').exists():
             raise SystemExit(f'Whisper is needed for your own recording and could not load: {e}')
@@ -67,7 +70,7 @@ def main():
     segs, _ = model.transcribe(str(P / 'data/narration.wav'), word_timestamps=True, vad_filter=False)
     heard = [(w.word.strip(), w.start + 0.04, w.end) for s in segs for w in s.words]   # Whisper starts run a little early
     toks = [(w, i) for i, ln in enumerate(S['lines']) for w in ln['text'].split() if norm(w)]
-    dur_audio = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(P / 'data/narration.wav')], capture_output=True, text=True).stdout)
+    dur_audio = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(P / 'data/narration.wav')], capture_output=True, text=True, check=True).stdout)
     times = align([w for w, _ in toks], heard, 0.0, dur_audio)
     words = [{'w': w, 'line': i, 's': round(s, 3), 'e': round(e, 3)} for (w, i), (s, e) in zip(toks, times)]
     if a.audio or not (P / 'data/lines.json').exists():

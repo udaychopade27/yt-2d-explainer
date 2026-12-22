@@ -150,6 +150,7 @@ def render_preview_frames(
     out_dir: Path,
     aspect: str,
     only_beat: int | None = None,
+    durations: List[float] | None = None,
 ) -> List[Path]:
     from playwright.sync_api import sync_playwright
 
@@ -163,7 +164,7 @@ def render_preview_frames(
         raise SystemExit(f"--beat {only_beat} out of range (0..{len(beats) - 1}).")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(**({"executable_path": os.environ["YT_CHROMIUM_EXECUTABLE"]} if os.environ.get("YT_CHROMIUM_EXECUTABLE") else {}))
         page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
         page.goto(template_url, wait_until="load")
 
@@ -181,6 +182,7 @@ def render_preview_frames(
                         "total": total,
                         "image_url": img_url,
                         "progress": 0.65,
+                        "duration": durations[idx] if durations else 0,
                     },
                 ],
             )
@@ -241,12 +243,11 @@ def write_publish_notes(project_dir: Path, beats_data: Dict[str, Any], beats: Li
     if lines_path.exists():
         try:
             lines = json.loads(lines_path.read_text(encoding="utf-8")).get("lines", [])
-            chap_rows = []
-            for idx, ln in enumerate(lines):
-                sec = int(float(ln.get("start", 0)))
-                mm, ss = divmod(sec, 60)
-                label = beats[idx].get("headline") or beats[idx].get("hud_label") or f"Beat {idx + 1}"
-                chap_rows.append(f"{mm:02d}:{ss:02d} {label}")
+            from publish_kit import chapters
+            rows = [{"seconds": int(float(lines[idx]["start"])) if idx else 0,
+                     "label": b.get("headline") or b.get("hud_label") or f"Beat {idx+1}"}
+                    for idx,b in enumerate(beats) if b.get("chapter") or idx == 0]
+            chap_rows = chapters(rows, float(lines[-1]["end"]))
             if chap_rows:
                 chapters_text = "\n\nTimestamps:\n" + "\n".join(chap_rows)
         except Exception:
@@ -312,10 +313,13 @@ def build_mixed_audio(
     mix_labels: List[str] = ["[narr]"]
 
     ambient_name = beats_data.get("ambient")
-    if ambient_name and (SFX_DIR / ambient_name).exists():
+    ambient_path = (SFX_DIR / ambient_name).resolve() if ambient_name else None
+    if ambient_path and not ambient_path.is_relative_to(SFX_DIR.resolve()):
+        raise ValueError("Ambient path escapes SFX directory")
+    if ambient_path and ambient_path.is_file():
         idx = input_count
         input_count += 1
-        inputs += ["-stream_loop", "-1", "-i", str(SFX_DIR / ambient_name)]
+        inputs += ["-stream_loop", "-1", "-i", str(ambient_path)]
         filters.append(f"[{idx}:a]atrim=0:{total_duration:.3f},volume=0.08[amb]")
         mix_labels.append("[amb]")
 
@@ -323,7 +327,9 @@ def build_mixed_audio(
         sfx_name = beat.get("sfx")
         if not sfx_name:
             continue
-        sfx_path = SFX_DIR / sfx_name
+        sfx_path = (SFX_DIR / sfx_name).resolve()
+        if not sfx_path.is_relative_to(SFX_DIR.resolve()):
+            raise ValueError("SFX path escapes asset directory")
         if not sfx_path.exists():
             print(f"[warn] SFX not found: {sfx_path}")
             continue
@@ -354,14 +360,14 @@ def render_thumbnail(beats_data: Dict[str, Any], project_dir: Path, out_png: Pat
     if not isinstance(thumb, dict):
         raise SystemExit("beats.json has no 'thumbnail' object.")
 
-    img_a = project_dir / str(thumb.get("imgA", ""))
-    img_b = project_dir / str(thumb.get("imgB", ""))
+    img_a = asset_path(project_dir, str(thumb.get("imgA", "")))
+    img_b = asset_path(project_dir, str(thumb.get("imgB", "")))
     if not img_a.exists() or not img_b.exists():
         raise SystemExit(f"Thumbnail images missing: {img_a} / {img_b}")
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(**({"executable_path": os.environ["YT_CHROMIUM_EXECUTABLE"]} if os.environ.get("YT_CHROMIUM_EXECUTABLE") else {}))
         page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
         page.goto(TEMPLATE_HTML.resolve().as_uri(), wait_until="load")
         page.evaluate(
@@ -376,7 +382,8 @@ def render_thumbnail(beats_data: Dict[str, Any], project_dir: Path, out_png: Pat
                 {"aspect": "thumb", "imgA_url": img_a.resolve().as_uri(), "imgB_url": img_b.resolve().as_uri()},
             ],
         )
-        page.wait_for_timeout(50)
+        page.evaluate("document.fonts.ready")
+        page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
         page.screenshot(path=str(out_png))
         browser.close()
     print(f"[thumb] Saved: {out_png}")
@@ -564,37 +571,45 @@ def render_animated_video(
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     assert proc.stdin is not None
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
-        page.goto(template_url, wait_until="load")
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(**({"executable_path": os.environ["YT_CHROMIUM_EXECUTABLE"]} if os.environ.get("YT_CHROMIUM_EXECUTABLE") else {}))
+            page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+            page.goto(template_url, wait_until="load")
 
-        total = len(beats)
-        for idx, (beat, dur, n_frames) in enumerate(zip(beats, durations, frame_counts(durations, fps))):
-            img_url = (project_dir / beat["image"]).resolve().as_uri() if beat.get("image") else ""
-            page.evaluate(
-                "([beat, meta]) => window.renderBeat(beat, meta)",
-                [
-                    beat,
-                    {
-                        "aspect": aspect,
-                        "index": idx + 1,
-                        "total": total,
-                        "image_url": img_url,
-                        "progress": 0.0,
-                    },
-                ],
-            )
-            page.evaluate("document.fonts.ready")
-            page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
-            for f in range(n_frames):
-                prog = f / max(1, n_frames - 1)
-                page.evaluate("(p) => window.setProgress(p)", prog)
-                jpg_bytes = page.screenshot(type="jpeg", quality=92)
-                proc.stdin.write(jpg_bytes)
-            print(f"[encode] Beat {idx:02d} ({beat['visual_type']}, {n_frames} frames @ {fps}fps)")
+            total = len(beats)
+            for idx, (beat, dur, n_frames) in enumerate(zip(beats, durations, frame_counts(durations, fps))):
+                img_url = (project_dir / beat["image"]).resolve().as_uri() if beat.get("image") else ""
+                page.evaluate(
+                    "([beat, meta]) => window.renderBeat(beat, meta)",
+                    [
+                        beat,
+                        {
+                            "aspect": aspect,
+                            "index": idx + 1,
+                            "total": total,
+                            "image_url": img_url,
+                            "progress": 0.0,
+                            "duration": dur,
+                        },
+                    ],
+                )
+                page.evaluate("document.fonts.ready")
+                page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
+                for f in range(n_frames):
+                    prog = f / max(1, n_frames - 1)
+                    page.evaluate("(p) => window.setProgress(p)", prog)
+                    jpg_bytes = page.screenshot(type="jpeg", quality=92)
+                    proc.stdin.write(jpg_bytes)
+                print(f"[encode] Beat {idx:02d} ({beat['visual_type']}, {n_frames} frames @ {fps}fps)")
 
-        browser.close()
+            browser.close()
+
+    except BaseException:
+        proc.stdin.close()
+        proc.kill()
+        proc.wait()
+        raise
 
     proc.stdin.close()
     ret = proc.wait()
@@ -606,7 +621,8 @@ def render_animated_video(
 def main() -> None:
     ap = argparse.ArgumentParser(description="Deterministic Hybrid 2D Beat-Sheet Renderer")
     ap.add_argument("project", help="Project folder containing beats.json and data/")
-    ap.add_argument("--aspect", choices=["16:9", "9:16"], default="16:9")
+    ap.add_argument("--aspect", choices=["16:9", "9:16"], default=None)
+    ap.add_argument("--v2", action="store_true", help="Use canonical episode and enforce editorial checks before final render")
     ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--preview-only", action="store_true", help="Stop after generating preview_grid.png")
     ap.add_argument("--beat", type=int, default=None, help="Re-render only this beat index in preview mode and refresh preview_grid.png")
@@ -618,11 +634,24 @@ def main() -> None:
     args = ap.parse_args()
 
     project_dir = Path(args.project).resolve()
-    beats_path = project_dir / "beats.json"
+    beats_path = project_dir / ("growth_v2/episode.json" if args.v2 else "beats.json")
     if not beats_path.exists():
         raise SystemExit(f"Missing {beats_path}")
 
     beats_data = json.loads(beats_path.read_text(encoding="utf-8"))
+    if args.v2:
+        from episode_schema import validate
+        validate(beats_data)
+        if args.aspect and args.aspect != beats_data["aspect"]:
+            raise SystemExit("Aspect does not match V2 episode")
+        args.aspect = beats_data["aspect"]
+        if not (args.preview_only or args.beat is not None or args.sync_script or args.thumbnail or args.publish_notes):
+            from growth_v2 import audit
+            result = audit(project_dir, beats_data)
+            if result["status"] == "blocked":
+                raise SystemExit(json.dumps(result,indent=2))
+    else:
+        args.aspect = args.aspect or "16:9"
     beats = validate_beats(beats_data, project_dir, require_assets=not args.sync_script)
 
     if args.sync_script:
@@ -664,11 +693,12 @@ def main() -> None:
     manifest = beats_dir / "preview_manifest.json"
     if args.beat is not None and (not manifest.exists() or load(manifest).get("key") != key):
         raise SystemExit("Preview cache changed; render all beats")
-    frame_paths = render_preview_frames(beats, project_dir, beats_dir, args.aspect, only_beat=args.beat)
+    frame_paths = render_preview_frames(beats, project_dir, beats_dir, args.aspect, only_beat=args.beat, durations=durations)
 
     grid_path = renders_dir / ("preview_grid_" + args.aspect.replace(":", "x") + ".png")
     build_contact_sheet(frame_paths, grid_path, args.aspect)
-    save(manifest, {"key": key})
+    import hashlib
+    save(manifest, {"key": key, "grid_sha256": hashlib.sha256(grid_path.read_bytes()).hexdigest()})
     import shutil
     shutil.copyfile(grid_path, renders_dir / "preview_grid.png")
 
@@ -693,7 +723,20 @@ def main() -> None:
 
     aspect_slug = args.aspect.replace(":", "x")
     out_mp4 = Path(args.out).resolve() if args.out else (renders_dir / f"{slug}_{aspect_slug}.mp4")
-    render_animated_video(beats, durations, project_dir, mixed_wav, ass_path, out_mp4, args.aspect, args.fps)
+    out_mp4.parent.mkdir(parents=True, exist_ok=True)
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=out_mp4.parent) as temp:
+        pending = Path(temp) / "final.mp4"
+        render_animated_video(beats, durations, project_dir, mixed_wav, ass_path, pending, args.aspect, args.fps)
+        result = subprocess.run(["ffprobe","-v","error","-show_streams","-of","json",str(pending)],check=True,capture_output=True,text=True)
+        streams = json.loads(result.stdout)["streams"]
+        video = next(x for x in streams if x["codec_type"]=="video")
+        audio = next(x for x in streams if x["codec_type"]=="audio")
+        expected = (1080,1920) if args.aspect=="9:16" else (1920,1080)
+        if (video["width"],video["height"]) != expected or abs(float(video["duration"])-float(audio["duration"])) > 2/args.fps:
+            raise SystemExit("Final output failed dimensions or A/V sync gate")
+        os.replace(pending,out_mp4)
+    print(f"[done] Verified output: {out_mp4}")
 
 
 if __name__ == "__main__":

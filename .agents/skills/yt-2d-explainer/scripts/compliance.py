@@ -2,6 +2,7 @@
 from datetime import date
 from pathlib import Path
 import hashlib
+import math
 from episode_schema import required_text, digest
 from render_safety import asset_path
 
@@ -33,7 +34,10 @@ def audit_compliance(episode, record, root):
         except (KeyError,ValueError,OSError,TypeError):
             issues.append(f"Missing or invalid asset provenance: {path}")
     cost=record.get("cost",{})
-    for k in ("currency","production_minutes","cash_spent"):
-        if k not in cost:
-            issues.append(f"Missing cost field: {k}")
+    try: required_text(cost,"currency")
+    except ValueError as exc: issues.append(str(exc))
+    for k in ("production_minutes","cash_spent"):
+        v = cost.get(k)
+        if type(v) not in (int,float) or not math.isfinite(v) or v<0:
+            issues.append(f"Missing or invalid cost field: {k}")
     return issues

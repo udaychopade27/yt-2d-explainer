@@ -25,3 +25,43 @@ def audit_variants(variants):
     if len(titles)!=3 or len(concepts)!=3 or len(layouts)!=3:
         issues.append("Variants must test three distinct titles, concepts and layouts")
     return issues
+
+def render_variants(variants, project, output, font_path):
+    """Render three 1280x720 original compositions from user-supplied local images."""
+    from pathlib import Path
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    from render_safety import asset_path
+    issues = audit_variants(variants)
+    if issues:
+        raise ValueError("; ".join(issues))
+    output=Path(output)
+    output.mkdir(parents=True,exist_ok=True)
+    paths=[]
+    for i,v in enumerate(variants,1):
+        images=[asset_path(project,p) for p in v["images"]]
+        layout=v["layout"]
+        if len(images)!=(2 if layout=="split" else 1):
+            raise ValueError("Incorrect image count for layout")
+        canvas=Image.new("RGB",(1280,720),"#0a0f1d")
+        for n,p in enumerate(images):
+            with Image.open(p) as src:
+                if layout=="split":
+                    size,offset=(640,720),(640*n,0)
+                elif layout=="single":
+                    size,offset=(1280,720),(0,0)
+                else:
+                    size,offset=(760,720),(520,0)
+                canvas.paste(ImageOps.fit(src.convert("RGB"),size),offset)
+        draw=ImageDraw.Draw(canvas)
+        width=480 if layout=="diagram" else 1180
+        text=v["thumbnail_text"]
+        for fontsize in range(92,43,-2):
+            font=ImageFont.truetype(str(font_path),fontsize)
+            if draw.textlength(text,font=font)<=width: break
+        else: raise ValueError("Thumbnail text too small for mobile")
+        draw.rectangle((24,540, min(1256,48+draw.textlength(text,font=font)),690),fill="#0a0f1d")
+        draw.text((38,560),text,font=font,fill="#f2b23e")
+        path=output/f"variant_{i}.png"
+        canvas.save(path)
+        paths.append(path)
+    return paths

@@ -15,7 +15,8 @@ def asset_path(root, value):
 def validate_svg(value):
     if "<!" in value or "<?" in value:
         raise ValueError("SVG declarations prohibited")
-    root = ET.fromstring(value)
+    try: root = ET.fromstring(value)
+    except ET.ParseError as exc: raise ValueError("Invalid SVG XML") from exc
     allowed = {"svg","g","path","rect","circle","ellipse","line","polyline","polygon","text","tspan","defs","marker","linearGradient","radialGradient","stop","clipPath","title","desc"}
     for e in root.iter():
         if e.tag.split("}")[-1] not in allowed:

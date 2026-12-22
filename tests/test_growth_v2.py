@@ -1,4 +1,7 @@
-from test_baseline import *
+import unittest, sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".agents/skills/yt-2d-explainer/scripts"))
 from episode_schema import adapt_legacy, validate, digest
 
 class Schema(unittest.TestCase):
@@ -78,3 +81,16 @@ class Compliance(unittest.TestCase):
     def test_unreviewed_blocked(self):
         from compliance import audit_compliance
         self.assertTrue(audit_compliance({"beats":[]},{},Path(".")))
+
+class Integrated(unittest.TestCase):
+    def test_missing_files_block(self):
+        from growth_v2 import audit
+        with TemporaryDirectory() as tmp:
+            episode=adapt_legacy({"beats":[{"text":"Narration","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>"}]},"Example","short",45)
+            result=audit(Path(tmp),episode)
+            self.assertEqual(result["status"],"blocked")
+            self.assertEqual(len(result["gates"]),6)
+            self.assertTrue(all(result["gates"].values()))
+    def test_unicode_words(self):
+        from words import norm
+        self.assertEqual(norm("मराठी"),"मरठ") # combining marks excluded, letters retained

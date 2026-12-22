@@ -11,3 +11,5 @@ python -m unittest discover -s tests -v
 ```
 
 Set model and audio asset locations in your environment (see .env.example); do not commit generated projects or credentials. The tests use synthetic inputs, not channel uploads. V1 usage is documented in SKILL.md. V2 is opt-in and does not upload videos.
+
+See [Growth V2 workflow and limitations](docs/GROWTH_V2.md) for the opt-in workflow.
