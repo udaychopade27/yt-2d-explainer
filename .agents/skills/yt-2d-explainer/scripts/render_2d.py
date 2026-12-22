@@ -305,6 +305,7 @@ def build_mixed_audio(
     wav_path: Path,
     total_duration: float,
     out_wav: Path,
+    asset_root: Path | None = None,
 ) -> Path:
     """Mix narration + optional ambient bed + per-beat SFX and normalize to -14 LUFS."""
     inputs: List[str] = ["-i", str(wav_path)]
@@ -312,10 +313,13 @@ def build_mixed_audio(
     filters: List[str] = ["[0:a]volume=1.0[narr]"]
     mix_labels: List[str] = ["[narr]"]
 
+    root = (asset_root or SFX_DIR).resolve()
     ambient_name = beats_data.get("ambient")
-    ambient_path = (SFX_DIR / ambient_name).resolve() if ambient_name else None
-    if ambient_path and not ambient_path.is_relative_to(SFX_DIR.resolve()):
+    ambient_path = (root / ambient_name).resolve() if ambient_name else None
+    if ambient_path and not ambient_path.is_relative_to(root):
         raise ValueError("Ambient path escapes SFX directory")
+    if asset_root and ambient_path and not ambient_path.is_file():
+        raise ValueError("Missing declared V2 ambient asset")
     if ambient_path and ambient_path.is_file():
         idx = input_count
         input_count += 1
@@ -327,10 +331,11 @@ def build_mixed_audio(
         sfx_name = beat.get("sfx")
         if not sfx_name:
             continue
-        sfx_path = (SFX_DIR / sfx_name).resolve()
-        if not sfx_path.is_relative_to(SFX_DIR.resolve()):
+        sfx_path = (root / sfx_name).resolve()
+        if not sfx_path.is_relative_to(root):
             raise ValueError("SFX path escapes asset directory")
-        if not sfx_path.exists():
+        if not sfx_path.is_file():
+            if asset_root: raise ValueError("Missing declared V2 sound effect")
             print(f"[warn] SFX not found: {sfx_path}")
             continue
         idx = input_count
@@ -443,7 +448,11 @@ def fmt_ass_time(sec: float) -> str:
     h = int(sec // 3600)
     m = int((sec % 3600) // 60)
     s = sec % 60
-    return f"{h}:{m:02d}:{s:05.2f}"
+    cs = round(sec * 100)
+    h, rem = divmod(cs, 360000)
+    m, rem = divmod(rem, 6000)
+    s, cs = divmod(rem, 100)
+    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
 def fmt_srt_time(sec: float) -> str:
@@ -464,7 +473,7 @@ def write_srt_subtitles(lines: List[Dict[str, Any]], srt_path: Path) -> Path:
     blocks: List[str] = []
     for idx, ln in enumerate(lines, start=1):
         start = float(ln.get("start", 0))
-        end = max(start + 0.2, float(ln.get("end", start + 0.5)))
+        end = float(ln.get("end", start + 0.5))
         text = str(ln.get("text", "")).strip()
         if text:
             blocks.append(f"{idx}\n{fmt_srt_time(start)} --> {fmt_srt_time(end)}\n{text}\n")
@@ -510,7 +519,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             w_start = float(c["s"])
             w_end = float(chunk[idx + 1]["s"]) if idx + 1 < len(chunk) else max(w_start + 0.08, float(c["e"]))
             dur_cs = max(5, int(round((w_end - w_start) * 100)))
-            word_txt = str(c["w"]).replace("\n", " ")
+            word_txt = str(c["w"]).replace("\n", " ").replace("\r", " ").replace("{", "｛").replace("}", "｝").replace(chr(92), "＼")
             karaoke_parts.append(f"{{\\k{dur_cs}}}{word_txt}")
         events.append(f"Dialogue: 0,{fmt_ass_time(start)},{fmt_ass_time(end)},Default,,0,0,0,,{' '.join(karaoke_parts)}")
 
@@ -546,11 +555,10 @@ def render_animated_video(
         "-i",
         "-",
         "-i",
-        str(wav_path),
+        str(wav_path.resolve()),
     ]
     if ass_path and ass_path.exists():
-        ass_escaped = ass_path.resolve().as_posix().replace(":", "\\:")
-        cmd += ["-vf", f"ass='{ass_escaped}'"]
+        cmd += ["-vf", "ass=filename=captions.ass"]
 
     cmd += [
         "-c:v",
@@ -565,10 +573,10 @@ def render_animated_video(
         "aac",
         "-b:a",
         "192k",
-        str(out_mp4),
+        str(out_mp4.resolve()),
     ]
 
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, cwd=ass_path.resolve().parent if ass_path else None)
     assert proc.stdin is not None
 
     try:
@@ -606,8 +614,9 @@ def render_animated_video(
             browser.close()
 
     except BaseException:
-        proc.stdin.close()
-        proc.kill()
+        try: proc.stdin.close()
+        except (BrokenPipeError, OSError): pass
+        if proc.poll() is None: proc.kill()
         proc.wait()
         raise
 
@@ -640,6 +649,8 @@ def main() -> None:
 
     beats_data = json.loads(beats_path.read_text(encoding="utf-8"))
     if args.v2:
+        if args.no_captions or args.fps != 24:
+            raise SystemExit("V2 requires captions and 24 FPS")
         from episode_schema import validate
         validate(beats_data)
         if args.aspect and args.aspect != beats_data["aspect"]:
@@ -660,11 +671,15 @@ def main() -> None:
         return
 
     if args.publish_notes:
-        write_publish_notes(project_dir, beats_data, beats)
+        if args.v2:
+            from publish_kit import write_v2_notes
+            write_v2_notes(project_dir, beats_data)
+        else: write_publish_notes(project_dir, beats_data, beats)
         return
 
     slug = title_slug(beats_data, project_dir)
     if args.thumbnail:
+        if args.v2: raise SystemExit("Use growth_v2.py --thumbnails for V2")
         render_thumbnail(beats_data, project_dir, project_dir / "renders" / f"{slug}_thumbnail_16x9.png")
         return
 
@@ -693,25 +708,31 @@ def main() -> None:
     manifest = beats_dir / "preview_manifest.json"
     if args.beat is not None and (not manifest.exists() or load(manifest).get("key") != key):
         raise SystemExit("Preview cache changed; render all beats")
-    frame_paths = render_preview_frames(beats, project_dir, beats_dir, args.aspect, only_beat=args.beat, durations=durations)
-
-    grid_path = renders_dir / ("preview_grid_" + args.aspect.replace(":", "x") + ".png")
-    build_contact_sheet(frame_paths, grid_path, args.aspect)
-    import hashlib
-    save(manifest, {"key": key, "grid_sha256": hashlib.sha256(grid_path.read_bytes()).hexdigest()})
-    import shutil
-    shutil.copyfile(grid_path, renders_dir / "preview_grid.png")
+    if not args.v2 or args.preview_only or args.beat is not None:
+        frame_paths = render_preview_frames(beats, project_dir, beats_dir, args.aspect, only_beat=args.beat, durations=durations)
+        grid_path = renders_dir / ("preview_grid_" + args.aspect.replace(":", "x") + ".png")
+        build_contact_sheet(frame_paths, grid_path, args.aspect)
+        import hashlib
+        save(manifest, {"key": key, "grid_sha256": hashlib.sha256(grid_path.read_bytes()).hexdigest()})
+        import shutil
+        shutil.copyfile(grid_path, renders_dir / "preview_grid.png")
 
     if args.preview_only or args.beat is not None:
         print("[gate] Preview mode complete. Inspect preview_grid.png before final stitch.")
         return
 
-    write_publish_notes(project_dir, beats_data, beats)
+    if args.v2:
+        from publish_kit import write_v2_notes
+        from release_manifest import input_manifest, sha
+        from episode_schema import digest
+        reviewed_inputs = digest(input_manifest(project_dir,beats_data))
+        write_v2_notes(project_dir,beats_data)
+    else: write_publish_notes(project_dir, beats_data, beats)
     write_srt_subtitles(lines, renders_dir / "subtitles" / f"{slug}.srt")
-    if args.aspect == "16:9" and isinstance(beats_data.get("thumbnail"), dict):
+    if not args.v2 and args.aspect == "16:9" and isinstance(beats_data.get("thumbnail"), dict):
         render_thumbnail(beats_data, project_dir, renders_dir / f"{slug}_thumbnail_16x9.png")
 
-    mixed_wav = build_mixed_audio(beats_data, beats, lines, wav_path, total_duration, renders_dir / "mixed_audio.wav")
+    mixed_wav = build_mixed_audio(beats_data, beats, lines, wav_path, total_duration, renders_dir / "mixed_audio.wav", asset_root=project_dir if args.v2 else None)
 
     ass_path: Path | None = None
     if not args.no_captions:
@@ -728,14 +749,17 @@ def main() -> None:
     with tempfile.TemporaryDirectory(dir=out_mp4.parent) as temp:
         pending = Path(temp) / "final.mp4"
         render_animated_video(beats, durations, project_dir, mixed_wav, ass_path, pending, args.aspect, args.fps)
-        result = subprocess.run(["ffprobe","-v","error","-show_streams","-of","json",str(pending)],check=True,capture_output=True,text=True)
-        streams = json.loads(result.stdout)["streams"]
-        video = next(x for x in streams if x["codec_type"]=="video")
-        audio = next(x for x in streams if x["codec_type"]=="audio")
-        expected = (1080,1920) if args.aspect=="9:16" else (1920,1080)
-        if (video["width"],video["height"]) != expected or abs(float(video["duration"])-float(audio["duration"])) > 2/args.fps:
-            raise SystemExit("Final output failed dimensions or A/V sync gate")
+        from media_validation import verify_video
+        properties = verify_video(pending,args.aspect,args.fps,total_duration)
+        if args.v2:
+            if digest(input_manifest(project_dir,beats_data)) != reviewed_inputs:
+                raise SystemExit("Inputs changed during rendering")
+            if load(project_dir/"growth_v2/compliance.json").get("input_manifest_sha256") != reviewed_inputs:
+                raise SystemExit("Review changed during rendering")
         os.replace(pending,out_mp4)
+        if args.v2:
+            save(project_dir/"growth_v2/render_manifest.json",
+                 {"input_manifest_sha256":reviewed_inputs,"video_sha256":sha(out_mp4),"properties":properties})
     print(f"[done] Verified output: {out_mp4}")
 
 

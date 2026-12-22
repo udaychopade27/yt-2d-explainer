@@ -89,7 +89,7 @@ class Integrated(unittest.TestCase):
             episode=adapt_legacy({"beats":[{"text":"Narration","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>"}]},"Example","short",45)
             result=audit(Path(tmp),episode)
             self.assertEqual(result["status"],"blocked")
-            self.assertEqual(len(result["gates"]),6)
+            self.assertEqual(len(result["gates"]),7)
             self.assertTrue(all(result["gates"].values()))
     def test_unicode_words(self):
         from words import norm
@@ -104,24 +104,38 @@ class Integrated(unittest.TestCase):
         from render_2d import TEMPLATE_HTML
         with TemporaryDirectory() as tmp:
             p=Path(tmp); base=p/"growth_v2"; d=p/"data"; d.mkdir()
-            (d/"lines.json").write_text("[]")
-            (d/"narration.wav").write_bytes(b"synthetic test")
+            import wave
+            from PIL import Image
+            from release_manifest import input_manifest,sha
+            with wave.open(str(d/"narration.wav"),"wb") as w:
+                w.setparams((1,2,8000,0,"NONE","not compressed")); w.writeframes(b"\0\0"*8000*45)
             beats=[{"id":"a","text":"Why does it work?","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>","claim_ids":["c"]},{"id":"b","text":"Force changes direction","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>","claim_ids":["c"]}]
+            lines=[{"text":b["text"],"start":i*20,"end":i*20+10} for i,b in enumerate(beats)]
+            save(d/"lines.json",{"lines":lines})
+            save(d/"words.json",[{"line":i,"w":word,"s":i*20+k,"e":i*20+k+.5} for i,b in enumerate(beats) for k,word in enumerate(b["text"].split())])
             episode={"schema_version":2,"topic":"Example","format":"short","aspect":"9:16","target_seconds":45,"beats":beats,"open_loops":[{"question":"Why?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
             save(base/"research.json",{"topic":"Example","claims":[{"id":"c","statement":"Test claim","url":"https://example.com","locator":"Section 1","caveats":"Test only","reviewer":"fixture","reviewed_on":date.today().isoformat(),"status":"approved","safety_critical":False}]})
-            (p/"a.png").write_bytes(b"test asset"); (p/"b.png").write_bytes(b"test asset")
+            for name in ("a.png","b.png"): Image.new("RGB",(10,10)).save(p/name)
+            (p/"font.ttf").write_bytes(b"test-only font record")
             variants=[{"title":f"Why {name} works","thumbnail_text":name,"concept":name,"promise":"Explain","layout":layout,"images":["a.png","b.png"] if layout=="split" else ["a.png"]} for name,layout in zip(["wheel","lever","pulley"],["split","single","diagram"])]
             save(base/"packaging.json",variants)
             thumbs=base/"thumbnails"; thumbs.mkdir()
-            for i in range(1,4): (thumbs/f"variant_{i}.png").write_bytes(b"fixture")
+            for i in range(1,4): Image.new("RGB",(1280,720),(i,0,0)).save(thumbs/f"variant_{i}.png")
+            save(thumbs/"manifest.json",{"variants_sha256":digest(variants),"font":"font.ttf","font_sha256":sha(p/"font.ttf"),"images":{n:sha(p/n) for n in ("a.png","b.png")},"outputs":{f"variant_{i}.png":sha(thumbs/f"variant_{i}.png") for i in range(1,4)}})
             save(base/"publish.json",{"series":"test","viewer_benefit":"test","next_episode":"test","description":"test","related_video_id":"abcdefghijk"})
-            assets=[{"path":name,"rights_basis":"fixture","source":"fixture","license":"fixture","sha256":hashlib.sha256((p/name).read_bytes()).hexdigest()} for name in ("a.png","b.png")]
-            save(base/"compliance.json",{"episode_sha256":digest(episode),"reviewer":"fixture","original_contribution":"test","advertiser_review":"test","synthetic_disclosure":"test","safety_review":"test","decision":"approved","reviewed_on":date.today().isoformat(),"assets":assets,"cost":{"currency":"INR","production_minutes":1,"cash_spent":0}})
+            assets=[{"path":name,"rights_basis":"fixture","source":"fixture","license":"fixture","sha256":hashlib.sha256((p/name).read_bytes()).hexdigest()} for name in ("a.png","b.png","font.ttf","data/narration.wav")]
+            compliance={"episode_sha256":digest(episode),"reviewer":"fixture","original_contribution":"test","advertiser_review":"test","synthetic_disclosure":"test","safety_review":"test","decision":"approved","reviewed_on":date.today().isoformat(),"assets":assets,"cost":{"currency":"INR","production_minutes":1,"cash_spent":0}}
             key=preview_key(beats,p,"9:16",TEMPLATE_HTML)
-            grid=p/"renders/preview_grid_9x16.png"; grid.parent.mkdir(); grid.write_bytes(b"test grid")
+            grid=p/"renders/preview_grid_9x16.png"; grid.parent.mkdir(); Image.new("RGB",(270,480)).save(grid)
             review={"key":key,"grid_sha256":hashlib.sha256(grid.read_bytes()).hexdigest()}
             save(p/"renders/beats_9x16/preview_manifest.json",review)
             save(base/"preview_approval.json",{**review,"reviewer":"fixture","approved":True})
+            compliance["input_manifest_sha256"]=digest(input_manifest(p,episode))
+            save(base/"compliance.json",compliance)
             self.assertEqual(audit(p,episode)["status"],"editorial_checks_passed")
+            research=__import__("episode_schema").load(base/"research.json")
+            research["claims"][0]["statement"]="Changed"
+            save(base/"research.json",research)
+            self.assertTrue(audit(p,episode)["gates"]["compliance"])
             (d/"narration.wav").write_bytes(b"changed timing")
             self.assertEqual(audit(p,episode)["status"],"blocked")

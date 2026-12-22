@@ -1,0 +1,43 @@
+"""Bind explicit review to current research, packaging, media, rendering and publish inputs."""
+from pathlib import Path
+import hashlib
+from episode_schema import digest, load
+from render_safety import asset_path
+
+def sha(path):
+    h=hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def input_manifest(project, episode):
+    base=Path(project)
+    paths={"growth_v2/research.json","growth_v2/packaging.json","growth_v2/publish.json",
+           "growth_v2/thumbnails/manifest.json","data/narration.wav","data/lines.json","data/words.json"}
+    paths.update(f"growth_v2/thumbnails/variant_{i}.png" for i in range(1,4))
+    aspect = episode["aspect"].replace(":","x")
+    paths.update({"growth_v2/preview_approval.json",f"renders/preview_grid_{aspect}.png",
+                  f"renders/beats_{aspect}/preview_manifest.json"})
+
+    paths.update(b["image"] for b in episode["beats"] if b.get("image"))
+    paths.update(b["sfx"] for b in episode["beats"] if b.get("sfx"))
+    if episode.get("ambient"): paths.add(episode["ambient"])
+    variants=load(base/"growth_v2/packaging.json")
+    for v in variants: paths.update(v["images"])
+    thumb=load(base/"growth_v2/thumbnails/manifest.json")
+    paths.add(thumb["font"])
+    return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)}}
+
+def review_final(project, episode, video, review):
+    manifest=load(Path(project)/"growth_v2/render_manifest.json")
+    if manifest.get("input_manifest_sha256") != digest(input_manifest(project,episode)):
+        return ["Inputs changed after render"]
+    if manifest.get("video_sha256") != sha(video) or review.get("video_sha256") != sha(video):
+        return ["Final video changed or review does not match"]
+    if review.get("approved") is not True or not isinstance(review.get("reviewer"),str) or not review["reviewer"].strip():
+        return ["Final human playback approval required"]
+    for field in ("playback","captions","facts","rights","disclosures"):
+        if review.get(field) is not True:
+            return [f"Final review missing: {field}"]
+    return []

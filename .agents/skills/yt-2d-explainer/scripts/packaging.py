@@ -37,6 +37,9 @@ def render_variants(variants, project, output, font_path):
     issues = audit_variants(variants)
     if issues:
         raise ValueError("; ".join(issues))
+    from episode_schema import digest, save
+    from release_manifest import sha
+    font_path = asset_path(project, str(Path(font_path).resolve()))
     output=Path(output)
     output.mkdir(parents=True,exist_ok=True)
     paths=[]
@@ -67,4 +70,31 @@ def render_variants(variants, project, output, font_path):
         path=output/f"variant_{i}.png"
         canvas.save(path)
         paths.append(path)
+    save(output/"manifest.json", {"variants_sha256":digest(variants),
+         "font":font_path.relative_to(Path(project).resolve()).as_posix(),
+         "font_sha256":sha(font_path),
+         "images":{p:sha(asset_path(project,p)) for v in variants for p in v["images"]},
+         "outputs":{p.name:sha(p) for p in paths}})
     return paths
+
+def audit_exports(variants, project):
+    from pathlib import Path
+    from episode_schema import digest, load
+    from release_manifest import sha
+    from render_safety import asset_path
+    from media_validation import check_png
+    base = Path(project)/"growth_v2/thumbnails"
+    manifest=load(base/"manifest.json")
+    if manifest["variants_sha256"] != digest(variants):
+        return ["Thumbnail packaging changed"]
+    if manifest["font_sha256"] != sha(asset_path(project,manifest["font"])):
+        return ["Thumbnail font changed"]
+    expected={p:sha(asset_path(project,p)) for v in variants for p in v["images"]}
+    if expected!=manifest["images"]:
+        return ["Thumbnail source assets changed"]
+    for i in range(1,4):
+        p=base/f"variant_{i}.png"
+        check_png(p,(1280,720))
+        if manifest["outputs"].get(p.name)!=sha(p):
+            return ["Thumbnail export changed"]
+    return []

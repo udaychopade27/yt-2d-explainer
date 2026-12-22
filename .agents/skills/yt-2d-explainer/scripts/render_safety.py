@@ -19,6 +19,8 @@ def validate_svg(value):
     except ET.ParseError as exc: raise ValueError("Invalid SVG XML") from exc
     allowed = {"svg","g","path","rect","circle","ellipse","line","polyline","polygon","text","tspan","defs","marker","linearGradient","radialGradient","stop","clipPath","title","desc"}
     for e in root.iter():
+        if e.tag.startswith("{") and not e.tag.startswith("{http://www.w3.org/2000/svg}"):
+            raise ValueError("Unsupported SVG namespace")
         if e.tag.split("}")[-1] not in allowed:
             raise ValueError("Unsupported SVG element")
         for key,val in e.attrib.items():
@@ -60,7 +62,7 @@ def check_lines(beats, lines, duration):
 def preview_key(beats, root, aspect, template):
     hashes = {b["image"]:hashlib.sha256(asset_path(root,b["image"]).read_bytes()).hexdigest() for b in beats if b.get("image")}
     hashes["template"]=hashlib.sha256(Path(template).read_bytes()).hexdigest()
-    for rel in ("data/lines.json", "data/narration.wav"):
+    for rel in ("data/lines.json", "data/narration.wav", "data/words.json"):
         file = Path(root) / rel
         if file.is_file():
             hashes[rel] = hashlib.sha256(file.read_bytes()).hexdigest()

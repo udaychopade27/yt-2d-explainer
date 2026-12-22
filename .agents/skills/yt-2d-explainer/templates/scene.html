@@ -458,7 +458,11 @@
         imgEl.src = meta && meta.image_url ? meta.image_url : "";
       } else {
         imgEl.removeAttribute("src");
-        svgFrame.innerHTML = beat.svg_code || "";
+        const parsed = new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg">' + (beat.svg_code || "") + '</svg>', "image/svg+xml");
+        if (parsed.querySelector("parsererror") || parsed.documentElement.children.length !== 1) throw new Error("Invalid SVG");
+        const imported = document.importNode(parsed.documentElement.firstElementChild, true);
+        if (imported.localName !== "svg" || imported.namespaceURI !== "http://www.w3.org/2000/svg") throw new Error("Invalid SVG root");
+        svgFrame.replaceChildren(imported);
       }
 
       window.setProgress(meta && meta.progress !== undefined ? meta.progress : 0.5);

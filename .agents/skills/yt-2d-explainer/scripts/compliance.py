@@ -7,7 +7,13 @@ from episode_schema import required_text, digest, load
 from render_safety import asset_path
 
 def audit_compliance(episode, record, root):
+    from release_manifest import input_manifest
     issues=[]
+    try:
+        if record.get("input_manifest_sha256") != digest(input_manifest(root,episode)):
+            issues.append("Review does not match current research, packaging and media inputs")
+    except (ValueError, KeyError, OSError, TypeError) as exc:
+        return [f"Review inputs unavailable: {exc}"]
     if record.get("episode_sha256")!=digest(episode):
         issues.append("Review does not match current episode")
     for key in ("reviewer","original_contribution","advertiser_review","synthetic_disclosure","safety_review"):
@@ -21,8 +27,14 @@ def audit_compliance(episode, record, root):
             raise ValueError()
     except (ValueError,TypeError):
         issues.append("Current review date required")
-    assets={a.get("path"):a for a in record.get("assets",[])}
+    entries=record.get("assets",[])
+    assets={a.get("path"):a for a in entries}
+    if len(assets)!=len(entries): issues.append("Duplicate asset rights records")
     required={b["image"] for b in episode["beats"] if b.get("image")}
+    required.add("data/narration.wav")
+    required.update(b["sfx"] for b in episode["beats"] if b.get("sfx"))
+    if episode.get("ambient"): required.add(episode["ambient"])
+    required.add(load(Path(root)/"growth_v2/thumbnails/manifest.json")["font"])
     packaging = Path(root)/"growth_v2/packaging.json"
     if packaging.exists():
         for variant in load(packaging):
