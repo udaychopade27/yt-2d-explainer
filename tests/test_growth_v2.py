@@ -73,3 +73,8 @@ class Analytics(unittest.TestCase):
             self.assertIsNone(result["metrics"]["ctr_pct"]["mean"])
             self.assertEqual(result["subscribers_per_1000"],20)
             self.assertFalse(result["automatic_rule_change"])
+
+class Compliance(unittest.TestCase):
+    def test_unreviewed_blocked(self):
+        from compliance import audit_compliance
+        self.assertTrue(audit_compliance({"beats":[]},{},Path(".")))
