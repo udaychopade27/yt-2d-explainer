@@ -1,6 +1,7 @@
 """Opt-in project audit, no publishing or network side effects."""
 import argparse
 import json
+import subprocess
 from pathlib import Path
 from episode_schema import adapt_legacy, digest, load, save, validate
 
@@ -69,10 +70,36 @@ def main():
     parser.add_argument("--thumbnails", action="store_true")
     parser.add_argument("--font", type=Path)
     parser.add_argument("--review-manifest", action="store_true")
+    parser.add_argument("--discover", help="Explicit YouTube API search query; no writes")
+    parser.add_argument("--region")
+    parser.add_argument("--language")
+    parser.add_argument("--limit",type=int,default=25)
+    parser.add_argument("--scene-retention",type=Path,help="Normalized measured retention JSON")
+    parser.add_argument("--outline",action="store_true")
+    parser.add_argument("--prepare-isolated",type=Path,help="Copy inputs into a new sibling project without approvals or outputs")
+    parser.add_argument("--question")
+    parser.add_argument("--payoff-claim")
     parser.add_argument("--final-review", type=Path, help="Check final video against final_review.json")
     args = parser.parse_args()
     target = args.project / "growth_v2" / "episode.json"
     try:
+        if args.prepare_isolated:
+            if args.dry_run: raise ValueError("Isolation creates a new directory; omit --dry-run explicitly")
+            from project_isolation import prepare
+            print(prepare(args.project,args.prepare_isolated))
+            return
+        if args.outline:
+            from story_planner import plan
+            research=load(args.project/"growth_v2/research.json")
+            outline=plan(args.topic or research["topic"],args.format,args.seconds,research,args.question,args.payoff_claim)
+            if not args.dry_run: save(args.project/"growth_v2/story_outline.json",outline)
+            print(json.dumps(outline,indent=2))
+            return
+        if args.discover:
+            if args.dry_run: raise ValueError("Discovery needs network; omit --dry-run explicitly")
+            from youtube_discovery import discover
+            print(json.dumps(discover(args.discover,limit=args.limit,region=args.region,language=args.language),indent=2))
+            return
         if args.thumbnails:
             from packaging import render_variants,audit_variants
             variants=load(args.project/"growth_v2"/"packaging.json")
@@ -99,6 +126,15 @@ def main():
                 save(target, data)
         else:
             data = validate(load(target))
+        if args.scene_retention:
+            from analytics_v2 import scene_retention
+            from media_validation import audio_duration
+            points=load(args.scene_retention)
+            lines=load(args.project/"data/lines.json")["lines"]
+            result=scene_retention(data,lines,audio_duration(args.project/"data/narration.wav"),points["points"],
+                video_id=points["video_id"],window_days=points["window_days"],source=points["traffic_source"])
+            print(json.dumps(result,indent=2))
+            return
         if args.review_manifest:
             from release_manifest import input_manifest
             manifest=input_manifest(args.project,data)
@@ -120,7 +156,7 @@ def main():
                 raise SystemExit(1)
         else:
             print(json.dumps({"status": "draft", "episode_sha256": digest(data)}, indent=2))
-    except (ValueError, KeyError, OSError, TypeError) as exc:
+    except (ValueError, KeyError, OSError, TypeError, AttributeError, subprocess.SubprocessError, StopIteration) as exc:
         parser.exit(2, f"V2 validation failed: {exc}\n")
 if __name__ == "__main__":
     main()

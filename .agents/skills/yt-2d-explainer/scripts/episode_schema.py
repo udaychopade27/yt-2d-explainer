@@ -72,7 +72,8 @@ def validate(data):
 def adapt_legacy(data, topic, fmt, seconds):
     if fmt not in PROFILES:
         raise ValueError("Unknown format")
-    return validate({"schema_version": 2, "topic": topic, "format": fmt,
+    settings={k:data[k] for k in ("voice","speed","lead","outro","gap","ambient") if k in data}
+    return validate({**settings,"schema_version": 2, "topic": topic, "format": fmt,
                      "target_seconds": seconds, "aspect": PROFILES[fmt][2],
                      "beats": [{**beat, "id": f"b{i+1:03}", "claim_ids": []}
                                for i, beat in enumerate(data["beats"])],

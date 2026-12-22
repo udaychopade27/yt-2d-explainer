@@ -35,7 +35,9 @@ def review_evidence(episode, research, today=None):
             issues.append(f"Claim {claim.get('id') if isinstance(claim,dict) else '?'}: {exc}")
     for beat in episode["beats"]:
         if not beat["claim_ids"]:
-            issues.append(f"{beat['id']}: claim mapping or documented editorial exception required")
+            exception=beat.get("editorial_exception")
+            if beat.get("role") not in ("hook","transition","cta") or not isinstance(exception,str) or not exception.strip():
+                issues.append(f"{beat['id']}: claim mapping or documented editorial exception required")
         for cid in beat["claim_ids"]:
             if cid not in ids:
                 issues.append(f"{beat['id']}: unknown claim {cid}")

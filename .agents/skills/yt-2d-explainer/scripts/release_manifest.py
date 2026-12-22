@@ -27,7 +27,10 @@ def input_manifest(project, episode):
     for v in variants: paths.update(v["images"])
     thumb=load(base/"growth_v2/thumbnails/manifest.json")
     paths.add(thumb["font"])
-    return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)}}
+    scripts=Path(__file__).resolve().parent
+    renderer_hashes={name:sha(scripts/name) for name in ("render_2d.py","render_safety.py","media_validation.py","packaging.py")}
+    return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)},
+            "renderer":renderer_hashes,"template":sha(scripts.parent/"templates/scene.html")}
 
 def review_final(project, episode, video, review):
     manifest=load(Path(project)/"growth_v2/render_manifest.json")
@@ -35,6 +38,8 @@ def review_final(project, episode, video, review):
         return ["Inputs changed after render"]
     if manifest.get("video_sha256") != sha(video) or review.get("video_sha256") != sha(video):
         return ["Final video changed or review does not match"]
+    from media_validation import verify_video,audio_duration
+    verify_video(video,episode["aspect"],24,audio_duration(Path(project)/"data/narration.wav"))
     if review.get("approved") is not True or not isinstance(review.get("reviewer"),str) or not review["reviewer"].strip():
         return ["Final human playback approval required"]
     for field in ("playback","captions","facts","rights","disclosures"):

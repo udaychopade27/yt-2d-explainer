@@ -32,13 +32,24 @@ GOOD = {
 SR = 24000
 
 
-def ensure_models():
+def ensure_models(offline=False, hashes=None):
+    from release_manifest import sha
     KDIR.mkdir(parents=True, exist_ok=True)
     for name, url in FILES.items():
         p = KDIR / name
-        if p.exists() and p.stat().st_size > 1_000_000: continue
+        expected = (hashes or {}).get(name)
+        if hashes is not None and (not isinstance(expected,str) or not re.fullmatch(r"[a-fA-F0-9]{64}",expected)):
+            raise ValueError(f"Missing or invalid trusted SHA256 for {name}")
+        if p.is_file() and p.stat().st_size > 1_000_000 and (not expected or sha(p)==expected.lower()): continue
+        if offline: raise ValueError(f"Missing or invalid local model: {name}")
         print(f'downloading {name} (once)...', flush=True)
-        tmp = p.with_suffix('.part'); urllib.request.urlretrieve(url, tmp); tmp.rename(p)
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=KDIR) as temp:
+            tmp = Path(temp)/name
+            urllib.request.urlretrieve(url, tmp)
+            if tmp.stat().st_size <= 1_000_000 or (expected and sha(tmp)!=expected.lower()):
+                raise ValueError(f"Downloaded model integrity check failed: {name}")
+            os.replace(tmp,p)
 
 
 def trim(x, thr=0.008):
@@ -65,16 +76,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('project', nargs='?'); ap.add_argument('--list', action='store_true'); ap.add_argument('--download', action='store_true')
     ap.add_argument('--voice'); ap.add_argument('--speed', type=float)
+    ap.add_argument('--offline',action='store_true'); ap.add_argument('--model-hashes',type=Path)
     a = ap.parse_args()
     if a.list:
         for k, v in GOOD.items(): print(f'{k:12s} {v}')
         return
-    ensure_models()
+    ensure_models(a.offline,json.loads(a.model_hashes.read_text(encoding="utf-8")) if a.model_hashes else None)
     if a.download: return
     if not a.project: ap.error('project folder missing')
     from kokoro_onnx import Kokoro
-    P = Path(a.project); S = json.loads((P / 'script.json').read_text())
-    voice = a.voice or S.get('voice', 'am_michael'); speed = a.speed or S.get('speed', 1.0)
+    P = Path(a.project); S = json.loads((P / 'script.json').read_text(encoding='utf-8'))
+    if not S.get('lines') or any(not isinstance(ln.get('text'),str) or not ln['text'].strip() for ln in S['lines']):
+        raise ValueError('Every narration line needs text')
+    voice = a.voice or S.get('voice', 'am_michael'); speed = a.speed if a.speed is not None else S.get('speed', 1.0)
+    if not np.isfinite(speed) or not .5<=speed<=2: raise ValueError('Speed must be 0.5..2.0')
     k = Kokoro(str(KDIR / 'kokoro-v1.0.onnx'), str(KDIR / 'voices-v1.0.bin'))
     lang = 'en-gb' if voice.startswith('b') else 'en-us'
     say = lambda text: trim(np.asarray(k.create(text, voice=voice, speed=speed, lang=lang)[0], dtype=np.float64))
@@ -86,14 +101,14 @@ def main():
     out = [np.zeros(int(S.get('lead', 0.4) * SR))]; t = len(out[0]) / SR; lines = [None] * len(S['lines'])
     for g in groups:
         x = say(' '.join(S['lines'][i]['text'] for i in g))
-        cuts = [0.0]
+        if not len(x) or not np.all(np.isfinite(x)) or np.abs(x).max()<=0: raise ValueError("Invalid TTS output")
+        cuts = [(0.0,0.0)]
         if len(g) > 1:                                    # find each cut inside the sentence
             lens = np.array([len(say(S['lines'][i]['text'])) for i in g], dtype=float)
             pauses = silences(x)
-            for c in np.cumsum(lens)[:-1] / lens.sum() * len(x) / SR:
-                near = [p for p in pauses if abs((p[0] + p[1]) / 2 - c) < 0.4]
-                if near: p = min(near, key=lambda p: abs((p[0] + p[1]) / 2 - c)); cuts.append((p[0], p[1]))
-                else: cuts.append((c, c))
+            from voice_timing import choose_cuts
+            if any(lens<=0): raise ValueError("Empty sentence segment")
+            cuts = choose_cuts(list(np.cumsum(lens)[:-1] / lens.sum() * len(x) / SR),pauses,len(x)/SR)
         n = len(x) / SR
         for j, i in enumerate(g):
             a = 0.0 if j == 0 else cuts[j][1]; b = n if j == len(g) - 1 else cuts[j + 1][0]
@@ -106,7 +121,8 @@ def main():
     (P / 'data').mkdir(exist_ok=True)
     wavfile.write(P / 'data/narration.wav', SR, (y * 32767).astype(np.int16))
     dur = len(y) / SR
-    (P / 'data/lines.json').write_text(json.dumps({'duration': round(dur, 3), 'voice': voice, 'speed': speed, 'lines': lines}, indent=1))
+    from episode_schema import save
+    save(P / 'data/lines.json',{'duration': round(dur, 3), 'voice': voice, 'speed': speed, 'lines': lines})
     print(f'data/narration.wav ({dur:.2f} s, {voice} x{speed}) + data/lines.json. Next: words.py')
 
 

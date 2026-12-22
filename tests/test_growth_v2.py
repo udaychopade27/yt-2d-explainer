@@ -93,7 +93,7 @@ class Integrated(unittest.TestCase):
             self.assertTrue(all(result["gates"].values()))
     def test_unicode_words(self):
         from words import norm
-        self.assertEqual(norm("मराठी"),"मरठ") # combining marks excluded, letters retained
+        self.assertEqual(norm("मराठी"),"मराठी")
 
     def test_complete_reviews_and_stale_preview(self):
         from datetime import date
@@ -139,3 +139,68 @@ class Integrated(unittest.TestCase):
             self.assertTrue(audit(p,episode)["gates"]["compliance"])
             (d/"narration.wav").write_bytes(b"changed timing")
             self.assertEqual(audit(p,episode)["status"],"blocked")
+
+class HardeningGrowth(unittest.TestCase):
+    def test_discovery_missing_views_and_not_search_volume(self):
+        from youtube_discovery import discover
+        calls=[]
+        def fake(resource,params,key):
+            calls.append(resource)
+            if resource=="search": return {"items":[{"id":{"videoId":"abcdefghijk"}},{"id":{"videoId":"abcdefghijk"}}]}
+            return {"items":[{"id":"abcdefghijk","snippet":{"title":"Test","publishedAt":"2026-01-01T00:00:00Z"}}]}
+        result=discover("lever",fetch=fake,key="test-secret")
+        self.assertEqual(calls,["search","videos"])
+        self.assertEqual(result["sample_size"],1)
+        self.assertIsNone(result["search_volume"])
+        self.assertIsNone(result["observations"][0]["view_count"])
+        self.assertNotIn("test-secret",str(result))
+    def test_scene_retention_no_invented_values(self):
+        from analytics_v2 import scene_retention
+        episode={"beats":[{"id":"a","text":"A"},{"id":"b","text":"B"}]}
+        lines=[{"text":"A","start":0,"end":4},{"text":"B","start":5,"end":9}]
+        result=scene_retention(episode,lines,10,[{"position_pct":0,"retention_pct":100},{"position_pct":20,"retention_pct":80},{"position_pct":80,"retention_pct":60}],video_id="id",window_days=7,source="feed")
+        self.assertEqual(result["scenes"][0]["observed_drop_pp"],20)
+        self.assertIsNone(result["scenes"][1]["observed_drop_pp"])
+    def test_outline_requires_review(self):
+        from story_planner import plan
+        from datetime import date
+        research={"topic":"Levers","claims":[{"id":"c","statement":"A lever rotates about a fulcrum.","url":"https://example.com","locator":"fixture","caveats":"Idealized","reviewer":"fixture","reviewed_on":date.today().isoformat(),"status":"approved","safety_critical":False}]}
+        outline=plan("Levers","short",45,research,"How does a lever work?","c")
+        self.assertEqual(outline["status"],"draft_outline")
+        self.assertTrue(outline["needs_more_research"])
+        research["claims"][0]["status"]="draft"
+        with self.assertRaises(ValueError): plan("Levers","short",45,research,"How does a lever work?","c")
+    def test_bad_caption_times(self):
+        from media_validation import check_words
+        lines=[{"text":"One two","start":0,"end":1}]
+        with self.assertRaises(ValueError): check_words(lines,[{"line":0,"w":"One","s":0,"e":.7},{"line":0,"w":"two","s":.5,"e":.9}])
+        with self.assertRaises(ValueError): check_words(lines,[{"line":0,"w":"One","s":0,"e":.7}])
+    def test_malformed_csv(self):
+        from analytics_v2 import read_csv
+        with TemporaryDirectory() as t:
+            p=Path(t)/"a.csv"; p.write_text("video_id,format,traffic_source,window_days,views\na,short,feed,7\n")
+            with self.assertRaises(ValueError): read_csv(p)
+
+    def test_no_reused_pause(self):
+        from voice_timing import choose_cuts
+        cuts=choose_cuts([.8,1.2],[(.95,1.05)],2)
+        self.assertLess(cuts[1][1],cuts[2][0])
+    def test_legacy_unknown_analytics(self):
+        from retention_quality_gate import RetentionAnalyticsMapper
+        result=RetentionAnalyticsMapper().analyze([{}]*3)
+        self.assertIsNone(result["averages"]["first_30s_retention"])
+        self.assertFalse(result["promote_to_permanent_rule_allowed"])
+
+    def test_isolated_project_copies_no_reviews(self):
+        from project_isolation import prepare
+        from episode_schema import save
+        with TemporaryDirectory() as t:
+            p=Path(t)/"original"; dest=Path(t)/"trial"; p.mkdir()
+            (p/"a.png").write_bytes(b"fixture")
+            episode=adapt_legacy({"beats":[{"text":"Test","visual_type":"ILLUSTRATION","image":"a.png"}]},"Example","short",45)
+            save(p/"growth_v2/episode.json",episode)
+            save(p/"growth_v2/compliance.json",{"approved":True})
+            prepare(p,dest)
+            self.assertTrue((dest/"a.png").is_file())
+            self.assertFalse((dest/"growth_v2/compliance.json").exists())
+            with self.assertRaises(ValueError): prepare(p,dest)

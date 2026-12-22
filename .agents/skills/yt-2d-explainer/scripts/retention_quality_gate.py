@@ -266,32 +266,17 @@ class RetentionAnalyticsMapper:
         if not analytics_records:
             return {"status": "no_analytics_provided", "recommendations": [], "promote_to_rule": False}
 
-        sample_size = len(analytics_records)
-        avg_30s = sum(r.get("first_30s_retention", 0) for r in analytics_records) / sample_size
-        avg_30_60 = sum(r.get("retention_30_60s", 0) for r in analytics_records) / sample_size
-        avg_apv = sum(r.get("apv_pct", 0) for r in analytics_records) / sample_size
-
-        recs: List[str] = []
-        if avg_30s < 65.0:
-            recs.append("First 30s retention below 65%: tighten cold open and move central dilemma earlier.")
-        if avg_30_60 < 55.0:
-            recs.append("30-60s drop detected: reduce setup narration before Riddle 1 decision window.")
-        if any(r.get("reveal_drops", 0) > 5.0 for r in analytics_records):
-            recs.append("Post-reveal drop observed: pair answer reveal with immediate curiosity bridge.")
-
-        # Never auto-promote a rule from a single video
-        promote_ready = sample_size >= 3
+        import math
+        metrics = ("first_30s_retention","retention_30_60s","apv_pct")
+        observed = {m:[r[m] for r in analytics_records if type(r.get(m)) in (int,float)
+                    and math.isfinite(r[m]) and r[m]>=0] for m in metrics}
         return {
-            "status": "analyzed",
-            "videos_analyzed": sample_size,
-            "averages": {
-                "first_30s_retention": round(avg_30s, 2),
-                "retention_30_60s": round(avg_30_60, 2),
-                "apv_pct": round(avg_apv, 2),
-            },
-            "recommendations": recs,
-            "promote_to_permanent_rule_allowed": promote_ready,
-            "note": "Minimum 3 comparable videos required before promoting observed patterns to permanent scripting rules." if not promote_ready else "Multi-video threshold met for human rule review.",
+            "status":"analyzed_unsegmented_legacy",
+            "videos_analyzed":len({r.get("video_id") for r in analytics_records if r.get("video_id")}),
+            "averages":{m:round(sum(v)/len(v),2) if v else None for m,v in observed.items()},
+            "recommendations":[],
+            "promote_to_permanent_rule_allowed":False,
+            "note":"Use analytics_v2 for comparable segments; missing data is unknown."
         }
 
 
@@ -438,9 +423,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Check episode variety and fact-check readiness")
     ap.add_argument("project", help="Project folder containing beats.json")
     ap.add_argument("--lookback", type=int, default=5)
+    ap.add_argument("--script-audit", type=Path, help="Run the legacy rubric on an explicit retention script JSON")
     args = ap.parse_args()
 
-    res = check_episode_variety(Path(args.project), lookback=args.lookback)
+    res = RetentionQualityGate().audit(json.loads(args.script_audit.read_text(encoding="utf-8"))) if args.script_audit else check_episode_variety(Path(args.project), lookback=args.lookback)
     print(json.dumps(res, indent=2))
-    if not res["passed"]:
+    if not (res.get("verdict") == "PASS" if args.script_audit else res.get("passed",False)):
         raise SystemExit(1)

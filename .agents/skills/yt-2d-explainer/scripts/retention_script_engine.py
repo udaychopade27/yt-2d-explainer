@@ -911,7 +911,4 @@ class RetentionScriptEngine:
     def _extract_sources(self, dossier: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if dossier and dossier.get("sources"):
             return dossier["sources"]
-        return [
-            {"title": "Wilderness & Emergency Medicine Survival Consensus", "verified": True},
-            {"title": "OSHA / NFPA / IEEE Physical Hazard Standards", "verified": True},
-        ]
+        return []

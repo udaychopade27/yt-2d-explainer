@@ -10,11 +10,11 @@ or missed share the time between their matched neighbours, by length. Also write
 No Whisper (not installed, or its model can't download)? After voice.py the line times are exact anyway, so each
 line's words are spread inside it by length, with pauses at commas and full stops (within ~0.1-0.2 s of the speech).
 """
-import argparse, json, re, subprocess
+import argparse, json, re, subprocess, unicodedata, math
 from difflib import SequenceMatcher
 from pathlib import Path
 
-norm = lambda w: ''.join(c for c in w.casefold() if c.isalnum())
+norm = lambda w: ''.join(c for c in unicodedata.normalize('NFC',w.casefold()) if c.isalnum() or unicodedata.category(c).startswith('M'))
 
 
 def align(script_words, heard, t0, t1):
@@ -34,7 +34,15 @@ def align(script_words, heard, t0, t1):
         L = [max(1, len(a[k])) for k in range(i, j)]; tot = sum(L); c = lo
         for k, l in zip(range(i, j), L): d = (hi - lo) * l / tot; times[k] = (c, c + d * 0.9); c += d
         i = j
-    return times
+    if not math.isfinite(t0) or not math.isfinite(t1) or t1<=t0:
+        raise ValueError("Invalid audio alignment window")
+    previous=t0
+    bounded=[]
+    for s,e in times:
+        s=max(previous,min(t1,s))
+        e=max(s,min(t1,e))
+        bounded.append((s,e)); previous=e
+    return bounded
 
 
 def inline_fallback(P, S):
@@ -46,7 +54,8 @@ def inline_fallback(P, S):
         for w, wt in zip(toks, wts):
             d = (hi - lo) * wt / tot; speak = d - (hi - lo) * (wt - len(norm(w)) - 2.5) / tot
             words.append({'w': w, 'line': i, 's': round(c, 3), 'e': round(c + speak * 0.92, 3)}); c += d
-    (P / 'data/words.json').write_text(json.dumps(words, indent=1))
+    from episode_schema import save
+    save(P / 'data/words.json',words)
     (P / 'data/words.txt').write_text('\n'.join(f"{w['s']:7.2f} {w['e']:7.2f}  L{w['line']:<2d} {w['w']}" for w in words))
     print(f'data/words.json: {len(words)} words (spread inside the voice line times)')
 
@@ -69,6 +78,7 @@ def main():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', a.audio, '-ac', '1', '-ar', '24000', str(P / 'data/narration.wav')], check=True)
     segs, _ = model.transcribe(str(P / 'data/narration.wav'), word_timestamps=True, vad_filter=False)
     heard = [(w.word.strip(), w.start + 0.04, w.end) for s in segs for w in s.words]   # Whisper starts run a little early
+    if a.audio and not heard: raise ValueError("No speech detected in recording")
     toks = [(w, i) for i, ln in enumerate(S['lines']) for w in ln['text'].split() if norm(w)]
     dur_audio = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(P / 'data/narration.wav')], capture_output=True, text=True, check=True).stdout)
     times = align([w for w, _ in toks], heard, 0.0, dur_audio)
@@ -81,7 +91,8 @@ def main():
     else:   # keep every word inside its line's exact TTS window
         L = json.loads((P / 'data/lines.json').read_text())['lines']
         for w in words: lo, hi = L[w['line']]['start'], L[w['line']]['end']; w['s'] = round(min(max(w['s'], lo), hi), 3); w['e'] = round(min(max(w['e'], w['s']), hi), 3)
-    (P / 'data/words.json').write_text(json.dumps(words, indent=1))
+    from episode_schema import save
+    save(P / 'data/words.json',words)
     (P / 'data/words.txt').write_text('\n'.join(f"{w['s']:7.2f} {w['e']:7.2f}  L{w['line']:<2d} {w['w']}" for w in words))
     print(f'data/words.json: {len(words)} words (Whisper heard {len(heard)})')
 
