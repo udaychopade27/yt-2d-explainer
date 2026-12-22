@@ -169,7 +169,8 @@
               "idle",
               "walk",
               "reach",
-              "react"
+              "react",
+              "hold"
             ]
           },
           "fit": {
@@ -242,13 +243,48 @@
       }
     },
     "style": {
-      "const": "flat_v2_1"
+      "enum": [
+        "flat_v2_1",
+        "flat_v2_2"
+      ]
     },
     "aspect": {
       "enum": [
         "9:16",
         "16:9"
       ]
+    },
+    "graph": {
+      "type": "object",
+      "required": [
+        "entities"
+      ],
+      "properties": {
+        "entities": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "events": {
+          "type": "array"
+        },
+        "relations": {
+          "type": "array"
+        },
+        "connectors": {
+          "type": "array"
+        },
+        "models": {
+          "type": "array"
+        },
+        "static_reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {

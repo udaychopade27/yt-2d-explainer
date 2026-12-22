@@ -29,7 +29,7 @@ def audit_variants(variants):
         issues.append("Variants must test three distinct titles, concepts and layouts")
     return issues
 
-def render_variants(variants, project, output, font_path, *, cinematic=False):
+def render_variants(variants, project, output, font_path, *, cinematic=False, connected=False):
     """Render three 1280x720 original compositions from user-supplied local images."""
     from pathlib import Path
     from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -44,13 +44,13 @@ def render_variants(variants, project, output, font_path, *, cinematic=False):
     output.mkdir(parents=True,exist_ok=True)
     if cinematic:
         from thumbnail_quality import audit_sources,compose,audit_outputs
-        issues=audit_sources(variants,project)
+        issues=audit_sources(variants,project,connected=connected)
         if issues: raise ValueError("; ".join(issues))
     paths=[]
     for i,v in enumerate(variants,1):
         if cinematic:
             path=output/f"variant_{i}.png"
-            compose(v,project,font_path).save(path)
+            compose(v,project,font_path,connected=connected).save(path)
             paths.append(path)
             continue
         images=[asset_path(project,p) for p in v["images"]]
@@ -88,10 +88,10 @@ def render_variants(variants, project, output, font_path, *, cinematic=False):
          "font":font_path.relative_to(Path(project).resolve()).as_posix(),
          "font_sha256":sha(font_path),
          "images":{p:sha(asset_path(project,p)) for v in variants for p in v["images"]},
-         "outputs":{p.name:sha(p) for p in paths}})
+         "outputs":{p.name:sha(p) for p in paths}, **({"standard":"flat_v2_2","mobile":{f"mobile_{i}.png":sha(output/f"mobile_{i}.png") for i in range(1,4)}} if connected else {})})
     return paths
 
-def audit_exports(variants, project, *, cinematic=False):
+def audit_exports(variants, project, *, cinematic=False, connected=False):
     from pathlib import Path
     from episode_schema import digest, load
     from release_manifest import sha
@@ -102,8 +102,16 @@ def audit_exports(variants, project, *, cinematic=False):
     if cinematic:
         from thumbnail_quality import audit_sources,audit_outputs
         if manifest.get("profile")!="cinematic_v2": return ["Regenerate thumbnails with cinematic profile"]
-        issues=audit_sources(variants,project)+audit_outputs([base/f"variant_{i}.png" for i in range(1,4)])
+        issues=audit_sources(variants,project,connected=connected)+audit_outputs([base/f"variant_{i}.png" for i in range(1,4)])
         if issues: return issues
+        if connected:
+            from thumbnail_quality import compose
+            for v in variants: compose(v,project,asset_path(project,manifest["font"]),connected=True)
+    if connected:
+        if manifest.get("standard")!="flat_v2_2": return ["Regenerate connected thumbnails"]
+        for i in range(1,4):
+            p=base/f"mobile_{i}.png";check_png(p,(320,180))
+            if manifest.get("mobile",{}).get(p.name)!=sha(p): return ["Mobile thumbnail changed"]
     if manifest["variants_sha256"] != digest(variants):
         return ["Thumbnail packaging changed"]
     if manifest["font_sha256"] != sha(asset_path(project,manifest["font"])):

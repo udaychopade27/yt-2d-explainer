@@ -6,21 +6,27 @@ from asset_library import catalog, make_layer
 
 STANDARD="flat_v2_1"
 
-def scene_from_spec(spec,aspect):
-    spec=copy.deepcopy(spec); spec["style"]=STANDARD; spec["aspect"]=aspect
+def scene_from_spec(spec,aspect,standard=STANDARD):
+    spec=copy.deepcopy(spec); spec["style"]=standard; spec["aspect"]=aspect
+    if standard=="flat_v2_2":
+        for l in spec["layers"]:
+            if l.get("category") in ("environment","character"):
+                l.setdefault("options",{}).setdefault("theme","editorial")
     spec["layers"]=[make_layer(l,aspect) if "category" in l else l for l in spec["layers"]]
     return spec
 
 def build(episode, assignments):
+    standard=assignments.get("visual_standard",STANDARD)
+    if standard not in (STANDARD,"flat_v2_2"): raise ValueError("Unknown flat standard")
     if assignments.get("episode_sha256")!=digest(episode): raise ValueError("Assignment source changed")
     mapping=assignments["beats"]
     if set(mapping)!={b["id"] for b in episode["beats"]}: raise ValueError("Exactly one scene assignment per beat")
-    out=copy.deepcopy(episode); out["render_profile"]="cinematic_v2"; out["visual_standard"]=STANDARD
+    out=copy.deepcopy(episode); out["render_profile"]="cinematic_v2"; out["visual_standard"]=standard
     for b in out["beats"]:
         spec=copy.deepcopy(mapping[b["id"]])
         b.pop("image",None); b.pop("svg_code",None)
         b["visual_type"]="CINEMATIC"
-        b["scene"]=scene_from_spec(spec,episode["aspect"])
+        b["scene"]=scene_from_spec(spec,episode["aspect"],standard)
     return validate(out)
 
 def main():
@@ -42,7 +48,7 @@ def main():
         if a.out.exists(): p.error("Output already exists")
         from render_2d import render_preview_frames
         from tempfile import TemporaryDirectory
-        beat={"id":"art","visual_type":"CINEMATIC","scene":scene_from_spec(load(a.art_spec),"16:9")}
+        beat={"id":"art","visual_type":"CINEMATIC","scene":scene_from_spec(load(a.art_spec),"16:9",load(a.art_spec).get("style",STANDARD))}
         with TemporaryDirectory() as tmp:
             result=render_preview_frames([beat],a.project.resolve(),Path(tmp),"16:9",durations=[1])[0]
             a.out.parent.mkdir(parents=True,exist_ok=True)

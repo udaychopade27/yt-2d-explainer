@@ -1,0 +1,205 @@
+"""Author-defined, aspect-aware connected scenes. No semantic inference or physics solver."""
+import math
+from xml.etree import ElementTree as ET
+from functools import lru_cache
+
+DEFAULT={"x":0,"y":0,"scale":1,"rotation":0,"opacity":1}
+RELATIONS={"attach","ground","hand","load"}
+MODELS={"lever","pulley","gear","flow","interaction","custom"}
+
+def finite(value,lo,hi):
+    if type(value) not in (int,float) or not math.isfinite(value) or not lo<=value<=hi:
+        raise ValueError(f"Expected finite value in {lo}..{hi}")
+    return value
+
+def point(p):
+    if not isinstance(p,list) or len(p)!=2: raise ValueError("Anchor must have two coordinates")
+    return [finite(x,0,100) for x in p]
+
+def sample(frames,t):
+    a,b=next((a,b) for a,b in zip(frames,frames[1:]) if b["t"]>=t)
+    u=max(0,min(1,(t-a["t"])/(b["t"]-a["t"]))); u=u*u*(3-2*u)
+    return {k:a.get(k,d)+(b.get(k,d)-a.get(k,d))*u for k,d in DEFAULT.items()}
+
+def validate_graph(beat, *, artwork=False):
+    s=beat["scene"]; g=s.get("graph")
+    if not isinstance(g,dict): raise ValueError("V2.2 graph required")
+    if set(g)-{"entities","events","relations","connectors","models","static_reason"}: raise ValueError("Unknown graph field")
+    layers={l["id"]:l for l in s["layers"]}
+    for l in layers.values():
+        if l["kind"]=="svg": viewbox(l["svg"])
+    entities=g.get("entities")
+    if not isinstance(entities,dict) or not entities: raise ValueError("Declare required entities")
+    for lid,meaning in entities.items():
+        if lid not in layers or layers[lid]["role"]!="subject" or not isinstance(meaning,str) or not meaning.strip(): raise ValueError("Required entity must name a subject layer and its meaning")
+    events=g.get("events",[])
+    if not isinstance(events,list) or len(events)>24: raise ValueError("Invalid events")
+    seen=set()
+    from words import norm
+    narration=[norm(w) for w in beat.get("text","").split() if norm(w)]
+    driven=set()
+    for e in events:
+        if not isinstance(e,dict) or set(e)!={"id","phrase","action","result","layers","seconds"}: raise ValueError("Invalid event fields")
+        if not all(isinstance(e[k],str) and e[k].strip() for k in ("id","phrase","action","result")) or e["id"] in seen: raise ValueError("Invalid/duplicate event")
+        seen.add(e["id"])
+        tokens=[norm(w) for w in e["phrase"].split() if norm(w)]
+        if not artwork and (not tokens or sum(narration[i:i+len(tokens)]==tokens for i in range(len(narration)))!=1): raise ValueError("Event phrase must occur exactly once in beat narration")
+        finite(e["seconds"],.08,60)
+        if not isinstance(e["layers"],list) or not e["layers"] or len(set(e["layers"]))!=len(e["layers"]) or any(l not in layers or l in driven for l in e["layers"]): raise ValueError("Event requires unique existing driven layers")
+        driven.update(e["layers"])
+        if not any(l in entities for l in e["layers"]): raise ValueError("Event must drive a required entity")
+        if not any(any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in e["layers"]): raise ValueError("Event has no animated transform")
+    if not events and not artwork and (not isinstance(g.get("static_reason"),str) or not g["static_reason"].strip()): raise ValueError("Explain intentionally static beat")
+    if not events and not artwork and any(any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in entities): raise ValueError("Animated required entities need narration events")
+    rels=g.get("relations",[])
+    if not isinstance(rels,list) or len(rels)>12: raise ValueError("Invalid relations")
+    links={}
+    for r in rels:
+        if not isinstance(r,dict) or set(r)!={"kind","child","parent","child_anchor","parent_anchor","inherit_rotation"}: raise ValueError("Invalid attachment")
+        c,p=r["child"],r["parent"]
+        if r["kind"] not in RELATIONS or c==p or c not in layers or p not in layers or c in links or type(r["inherit_rotation"]) is not bool: raise ValueError("Invalid attachment endpoints")
+        if layers[c]["role"]=="background": raise ValueError("Background cannot be attached")
+        point(r["child_anchor"]);point(r["parent_anchor"])
+        if any(layers[i]["kind"]!="svg" for i in (c,p)): raise ValueError("Connected anchors require SVG artwork with known viewBox")
+        # Anchors on the outer layer rectangle are author-supplied, not detected artwork.
+        if r["kind"]=="hand" and layers[c].get("rig") not in (None,"hold"): raise ValueError("Hand contact requires fixed hold pose or custom static SVG")
+        if r["kind"]=="ground" and layers[c].get("rig") not in (None,"hold","idle"): raise ValueError("Ground contact requires static/idle feet")
+        if any(f.get("x",0)!=0 or f.get("y",0)!=0 for f in layers[c]["keyframes"]): raise ValueError("Attached child cannot have independent translation")
+        links[c]=p
+    for c in links:
+        seenpath=set()
+        while c in links:
+            if c in seenpath: raise ValueError("Attachment cycle")
+            seenpath.add(c);c=links[c]
+    if not artwork:
+        for lid in entities:
+            l=layers[lid]
+            if all(f.get("opacity",1)<.05 for f in l["keyframes"]): raise ValueError("Required entity never visible")
+            if lid not in driven and lid not in links and any(sample(l["keyframes"],t)!=sample(l["keyframes"],0) for t in (.25,.5,.75,1)): raise ValueError("Required moving entity has no event or attachment")
+    connectors=g.get("connectors",[])
+    if not isinstance(connectors,list) or len(connectors)>12: raise ValueError("Invalid connectors")
+    for c in connectors:
+        if not isinstance(c,dict) or set(c)!={"kind","points"} or c["kind"] not in ("rope","line","flow") or not isinstance(c["points"],list) or not 2<=len(c["points"])<=12: raise ValueError("Invalid connector")
+        for p in c["points"]:
+            if not isinstance(p,dict) or set(p)!={"layer","anchor"} or p["layer"] not in layers: raise ValueError("Invalid connector endpoint")
+            point(p["anchor"])
+            if layers[p["layer"]]["kind"]!="svg": raise ValueError("Connector anchors require SVG artwork")
+    models=g.get("models",[])
+    if not isinstance(models,list) or len(models)>8: raise ValueError("Invalid mechanism models")
+    for m in models:
+        if not isinstance(m,dict) or m.get("kind") not in MODELS: raise ValueError("Unknown mechanism")
+        kind=m["kind"]
+        if kind=="lever":
+            if set(m)!={"kind","beam","load","effort","ratio"} or any(m[k] not in entities for k in ("beam","load","effort")): raise ValueError("Invalid lever")
+            beam=layers[m["beam"]]; pivot=beam.get("pivot",[50,50])
+            if beam["id"] not in driven or len({f.get("rotation",0) for f in beam["keyframes"]})<2: raise ValueError("Lever beam must rotate on its narrated event")
+            if beam["id"] in links:
+                support=layers[links[beam["id"]]]
+                if support["id"] in links or any(sample(support["keyframes"],t)!=sample(support["keyframes"],0) for t in (.25,.5,.75,1)): raise ValueError("Lever support must remain fixed during demonstration")
+                r=next(r for r in rels if r["child"]==beam["id"])
+                if r["child_anchor"]!=pivot or r["inherit_rotation"]: raise ValueError("Lever support must attach at its pivot without inherited rotation")
+            attachments={r["child"]:r for r in rels if r["parent"]==m["beam"]}
+            if any(k not in attachments for k in (m["load"],m["effort"])): raise ValueError("Lever load and effort must attach to beam")
+            a,b=(attachments[m[k]]["parent_anchor"] for k in ("load","effort"))
+            d1,d2=a[0]-pivot[0],b[0]-pivot[0]
+            if abs(a[1]-pivot[1])>1e-6 or abs(b[1]-pivot[1])>1e-6 or d1*d2>=0 or abs(abs(d2/d1)-finite(m["ratio"],.1,100))>1e-5: raise ValueError("Lever anchors must straddle pivot at declared arm ratio")
+            if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for f in beam["keyframes"]): raise ValueError("Lever demo requires fixed pivot and scale")
+        elif kind in ("pulley","gear"):
+            if set(m)!={"kind","driver","follower","ratio"} or any(m[k] not in entities for k in ("driver","follower")) or m["driver"]==m["follower"]: raise ValueError("Invalid coupled mechanism")
+            ratio=finite(m["ratio"],-100,100)
+            if not ratio: raise ValueError("Nonzero ratio required")
+            a,b=(layers[m[k]] for k in ("driver","follower"))
+            channel="y" if kind=="pulley" else "rotation"
+            if a["id"] in links or b["id"] in links: raise ValueError("Coupled tracks must be independent roots")
+            if kind=="pulley" and not any(c["kind"]=="rope" and {a["id"],b["id"]}<={p["layer"] for p in c["points"]} for c in connectors): raise ValueError("Pulley requires rope connecting effort and load")
+            ea=[e["id"] for e in events if a["id"] in e["layers"]]; eb=[e["id"] for e in events if b["id"] in e["layers"]]
+            if ea!=eb or not ea: raise ValueError("Coupled tracks must share narration event")
+            if [f["t"] for f in a["keyframes"]]!=[f["t"] for f in b["keyframes"]]: raise ValueError("Coupled tracks require identical keyframe times")
+            if kind=="gear" and ratio>=0: raise ValueError("External gear pair requires opposite rotation")
+            if len({f.get(channel,0) for f in a["keyframes"]})<2: raise ValueError("Coupled model must move in its declared channel")
+            times=sorted({f["t"] for l in (a,b) for f in l["keyframes"]})
+            for t in times+[(x+y)/2 for x,y in zip(times,times[1:])]:
+                da=sample(a["keyframes"],t)[channel]-sample(a["keyframes"],0)[channel]
+                db=sample(b["keyframes"],t)[channel]-sample(b["keyframes"],0)[channel]
+                if abs(db-da*ratio)>1e-5: raise ValueError("Coupled motion violates declared ratio")
+        else:
+            if set(m)!={"kind","description"} or not isinstance(m["description"],str) or not m["description"].strip(): raise ValueError("Custom model needs a reviewable description")
+    # Constant rope length for the declared idealized pulley routing.
+    for m in models:
+        if m["kind"]!="pulley": continue
+        pairs={m["driver"],m["follower"]}
+        indices=[i for i,c in enumerate(connectors) if c["kind"]=="rope" and pairs<={p["layer"] for p in c["points"]}]
+        def lengths(t):
+            data=evaluate(s,t,{e["id"]:[0,1] for e in events})
+            return [sum(math.dist(a,b) for a,b in zip(data["connectors"][i]["points"],data["connectors"][i]["points"][1:])) for i in indices]
+        initial=lengths(0)
+        for t in [i/20 for i in range(1,21)]:
+            if any(abs(a-b)>max(2,a*.005) for a,b in zip(initial,lengths(t))): raise ValueError("Pulley rope length changes; correct routing or motion ratio")
+    return g
+
+def stage_size(aspect):
+    return (1080,1920) if aspect=="9:16" else (1920,1080)
+
+@lru_cache(maxsize=256)
+def viewbox(svg):
+    root=ET.fromstring(svg)
+    if root.get("preserveAspectRatio","xMidYMid meet") not in ("xMidYMid","xMidYMid meet"): raise ValueError("Connected SVG requires centered contain aspect")
+    _,_,vw,vh=map(float,root.get("viewBox").split())
+    if not all(math.isfinite(x) and x>0 for x in (vw,vh)): raise ValueError("Invalid SVG viewBox")
+    return vw,vh
+
+def art_box(layer,size):
+    W,H=size;x,y,w,h=layer["box"];w*=W/100;h*=H/100
+    if layer.get("kind")=="svg":
+        vw,vh=viewbox(layer["svg"])
+        scale=min(w/vw,h/vh);aw,ah=vw*scale,vh*scale
+        return ((w-aw)/2,(h-ah)/2,aw,ah,w,h)
+    return (0,0,w,h,w,h)
+
+def pivot_css(layer,size):
+    ax,ay,aw,ah,w,h=art_box(layer,size);px,py=layer.get("pivot",[50,50])
+    return [(ax+aw*px/100)*100/w,(ay+ah*py/100)*100/h]
+
+def pose_point(layer,v,anchor,size,outer=False):
+    W,H=size;x,y,w,h=layer["box"]; ax,ay,aw,ah,bw,bh=art_box(layer,size)
+    if outer: ax,ay,aw,ah=0,0,bw,bh
+    px,py=pivot_css(layer,size);ox=x*W/100+bw*px/100;oy=y*H/100+bh*py/100
+    dx=(ax+aw*anchor[0]/100-bw*px/100)*v["scale"]
+    dy=(ay+ah*anchor[1]/100-bh*py/100)*v["scale"]
+    a=math.radians(v["rotation"])
+    return (ox+v["x"]*W/100+dx*math.cos(a)-dy*math.sin(a),oy+v["y"]*H/100+dx*math.sin(a)+dy*math.cos(a))
+
+def evaluate(scene,t,schedule):
+    size=stage_size(scene["aspect"]); W,H=size
+    layers={l["id"]:l for l in scene["layers"]};g=scene["graph"]
+    windows={lid:schedule[e["id"]] for e in g.get("events",[]) for lid in e["layers"]}
+    rels={r["child"]:r for r in g.get("relations",[])}
+    values={}
+    def visit(lid):
+        if lid in values:return values[lid]
+        l=layers[lid];u=t
+        if lid in windows:
+            a,b=windows[lid];u=max(0,min(1,(t-a)/(b-a)))
+        v=sample(l["keyframes"],u)
+        if lid in rels:
+            r=rels[lid];p=layers[r["parent"]];pv=visit(p["id"])
+            if r["inherit_rotation"]:v["rotation"]+=pv["rotation"]
+            a=pose_point(l,v,r["child_anchor"],size);b=pose_point(p,pv,r["parent_anchor"],size)
+            v["x"]+=(b[0]-a[0])*100/W;v["y"]+=(b[1]-a[1])*100/H
+        v["origin"]=pivot_css(l,size)
+        values[lid]=v;return v
+    for lid in layers:visit(lid)
+    connectors=[{"kind":c["kind"],"points":[pose_point(layers[p["layer"]],values[p["layer"]],p["anchor"],size) for p in c["points"]]} for c in g.get("connectors",[])]
+    return {"values":values,"connectors":connectors,"progress":t}
+
+def subject_bounds(scene,t,schedule):
+    size=stage_size(scene["aspect"]); W,H=size
+    values=evaluate(scene,t,schedule)["values"]; cam=sample(scene["camera"],t)
+    camera={"box":[0,0,100,100]}
+    result={}
+    for l in scene["layers"]:
+        if l["id"] not in scene["graph"]["entities"] or values[l["id"]]["opacity"]<.05:continue
+        points=[pose_point(l,values[l["id"]],p,size,outer=True) for p in ([0,0],[0,100],[100,0],[100,100])]
+        pts=[pose_point(camera,cam,[x*100/W,y*100/H],size) for x,y in points]
+        result[l["id"]]=[min(x for x,y in pts)/W,min(y for x,y in pts)/H,max(x for x,y in pts)/W,max(y for x,y in pts)/H]
+    return result

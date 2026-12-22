@@ -149,6 +149,25 @@ def compute_beat_durations(lines: List[Dict[str, Any]], total_duration: float) -
     return durations
 
 
+def connected_schedules(beats, project, durations):
+    if not any(b.get("scene",{}).get("style")=="flat_v2_2" for b in beats):
+        return [{} for b in beats], []
+    if all(b.get("id")=="art" and "text" not in b for b in beats):
+        return [{e["id"]:[0,1] for e in b["scene"]["graph"].get("events",[])} for b in beats], []
+    if not durations or len(durations)!=len(beats): raise ValueError("Connected rendering requires beat durations")
+    from voice_timing import schedules
+    words=load(project/"data/words.json")
+    return schedules(beats,words,durations)
+
+def caption_placements(beats):
+    return {i:b["scene"].get("caption_position","bottom") for i,b in enumerate(beats) if b.get("scene",{}).get("style")=="flat_v2_2"}
+
+def connected_frame(beat, progress, schedule):
+    if beat.get("scene",{}).get("style")!="flat_v2_2": return None
+    from scene_graph import evaluate
+    return evaluate(beat["scene"],progress,schedule)
+
+
 def render_preview_frames(
     beats: List[Dict[str, Any]],
     project_dir: Path,
@@ -164,6 +183,7 @@ def render_preview_frames(
     frame_paths: List[Path] = [out_dir / f"beat_{i:02d}.png" for i in range(len(beats))]
     template_url = template_for(beats,TEMPLATE_HTML).resolve().as_uri()
 
+    schedules,_ = connected_schedules(beats,project_dir,durations)
     indices = [only_beat] if only_beat is not None else list(range(len(beats)))
     if only_beat is not None and not (0 <= only_beat < len(beats)):
         raise SystemExit(f"--beat {only_beat} out of range (0..{len(beats) - 1}).")
@@ -187,6 +207,7 @@ def render_preview_frames(
                         "total": total,
                         "image_url": img_url,
                         "progress": 0.65,
+                        "graph": connected_frame(beat,.65,schedules[idx]),
                         "duration": durations[idx] if durations else 0,
                     },
                 ],
@@ -197,7 +218,7 @@ def render_preview_frames(
             page.screenshot(path=str(frame_path))
             if beat.get("visual_type")=="CINEMATIC":
                 for j,progress in enumerate((.15,.5,.9)):
-                    page.evaluate("(p) => window.setProgress(p)",progress)
+                    page.evaluate("([p,g]) => window.setProgress(p,g)",[progress,connected_frame(beat,progress,schedules[idx])])
                     page.screenshot(path=str(out_dir/f"motion_{idx:03d}_{j}.png"))
             print(f"[preview] {frame_path.name} ({beat['visual_type']})")
 
@@ -491,7 +512,7 @@ def write_srt_subtitles(lines: List[Dict[str, Any]], srt_path: Path) -> Path:
     return srt_path
 
 
-def write_ass_captions(words: List[Dict[str, Any]], ass_path: Path, aspect: str, *, flat=False) -> None:
+def write_ass_captions(words: List[Dict[str, Any]], ass_path: Path, aspect: str, *, flat=False, placements=None) -> None:
     w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
     font_size = 64 if aspect == "9:16" else 52
     margin_v = 384 if aspect == "9:16" else 52
@@ -535,7 +556,10 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             dur_cs = max(5, int(round((w_end - w_start) * 100)))
             word_txt = str(c["w"]).replace("\n", " ").replace("\r", " ").replace("{", "｛").replace("}", "｝").replace(chr(92), "＼")
             karaoke_parts.append(f"{{\\k{dur_cs}}}{word_txt}")
-        events.append(f"Dialogue: 0,{fmt_ass_time(start)},{fmt_ass_time(end)},Default,,0,0,0,,{' '.join(karaoke_parts)}")
+        placement=(placements or {}).get(line_id,"bottom")
+        override="{\\an8}" if placement=="top" else ""
+        margin=round(h*.12) if placement=="top" else 0
+        events.append(f"Dialogue: 0,{fmt_ass_time(start)},{fmt_ass_time(end)},Default,,0,0,{margin},,{override}{' '.join(karaoke_parts)}")
 
     ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
 
@@ -604,6 +628,8 @@ def render_animated_video(
             page.goto(template_url, wait_until="load")
 
             total = len(beats)
+            schedules,_ = connected_schedules(beats,project_dir,durations)
+            elapsed=0.0; encoded=0
             for idx, (beat, dur, n_frames) in enumerate(zip(beats, durations, frame_counts(durations, fps))):
                 img_url = (project_dir / beat["image"]).resolve().as_uri() if beat.get("image") else ""
                 page.evaluate(
@@ -616,6 +642,7 @@ def render_animated_video(
                             "total": total,
                             "image_url": img_url,
                             "progress": 0.0,
+                            "graph": connected_frame(beat,0,schedules[idx]),
                             "duration": dur,
                         },
                     ],
@@ -623,10 +650,11 @@ def render_animated_video(
                 page.evaluate("document.fonts.ready")
                 page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
                 for f in range(n_frames):
-                    prog = f / max(1, n_frames - 1)
-                    page.evaluate("(p) => window.setProgress(p)", prog)
+                    prog = max(0,min(1,((encoded+f)/fps-elapsed)/dur)) if beat.get("scene",{}).get("style")=="flat_v2_2" else f / max(1, n_frames - 1)
+                    page.evaluate("([p,g]) => window.setProgress(p,g)", [prog,connected_frame(beat,prog,schedules[idx])])
                     jpg_bytes = page.screenshot(type="jpeg", quality=92)
                     proc.stdin.write(jpg_bytes)
+                elapsed+=dur; encoded+=n_frames
                 print(f"[encode] Beat {idx:02d} ({beat['visual_type']}, {n_frames} frames @ {fps}fps)")
 
             browser.close()
@@ -745,7 +773,7 @@ def main() -> None:
                 subprocess.run(["ffmpeg","-v","error","-y","-i",str(wav_path),"-t",str(elapsed),"-c:a","pcm_s16le",str(audio)],check=True)
                 words=[word for word in words if word["line"]<selected]
             ass=Path(temp)/"captions.ass"
-            write_ass_captions(words,ass,args.aspect,flat=beats_data.get("visual_standard")=="flat_v2_1")
+            write_ass_captions(words,ass,args.aspect,flat=beats_data.get("visual_standard") in ("flat_v2_1","flat_v2_2"),placements=caption_placements(beats))
             render_animated_video(beats[:selected],durations[:selected],project_dir,audio,ass,pending,args.aspect,12,draft_scale=.5)
             name="DRAFT_opening.mp4" if args.opening_preview else "DRAFT_animatic.mp4"
             os.replace(pending,renders_dir/name)
@@ -764,7 +792,7 @@ def main() -> None:
         save(manifest, {"key": key, "grid_sha256": hashlib.sha256(grid_path.read_bytes()).hexdigest()})
         if cinematic:
             from visual_quality import write_motion, frame_names
-            report=write_motion(beats,beats_dir,key)
+            report=write_motion(beats,beats_dir,key,project_dir,args.aspect)
             build_contact_sheet([beats_dir/n for n in frame_names(len(beats))],renders_dir/f"motion_grid_{args.aspect.replace(':','x')}.png",args.aspect)
             print(json.dumps(report,indent=2))
         import shutil
@@ -793,7 +821,7 @@ def main() -> None:
             raise SystemExit("Missing data/words.json. Run words.py first (or pass --no-captions).")
         words = json.loads(words_path.read_text(encoding="utf-8"))
         ass_path = renders_dir / "captions.ass"
-        write_ass_captions(words, ass_path, args.aspect,flat=beats_data.get("visual_standard")=="flat_v2_1")
+        write_ass_captions(words, ass_path, args.aspect,flat=beats_data.get("visual_standard") in ("flat_v2_1","flat_v2_2"),placements=caption_placements(beats))
 
     aspect_slug = args.aspect.replace(":", "x")
     out_mp4 = Path(args.out).resolve() if args.out else (renders_dir / f"{slug}_{aspect_slug}.mp4")

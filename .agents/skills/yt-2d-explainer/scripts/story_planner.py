@@ -31,6 +31,8 @@ def plan(topic, fmt, target_seconds, research, question, payoff_id):
     scenes.append({"role":"cta","claim_ids":[],"intent":"Offer a relevant next lesson after providing value; optional"})
     for scene in scenes:
         scene["cinematic_brief"]={"subject":"Identify a recognizable physical object or character","environment":"Set the scene and preserve continuity","action":"Show the specific question or reviewed mechanism","camera":"Choose native aspect composition and visible motion","assets":"Use approved local assets or original object geometry; block missing art"}
+    for scene in scenes:
+        scene["connected_brief"]={"entities":"List required visible subjects by layer ID","events":"Quote unique narration trigger, intended action, driven layers and observable result","relationships":"Declare anchor contacts and mechanism constraints or explain why none","shot":"Choose framing that explains the action, not a cosmetic cut","static_reason":"Justify any intentionally static explanation"}
     budget=round(target_seconds*2.2)
     words=sum(len(re.findall(r"\S+",c["statement"])) for c in claims)
     return {"status":"draft_outline","topic":topic,"format":fmt,"aspect":aspect,"target_seconds":target_seconds,

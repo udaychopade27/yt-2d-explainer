@@ -38,8 +38,12 @@ def motion_report(beats, folder):
     return {"files":{n:sha(folder/n) for n in files},"blocked":blocked,"warnings":warnings,
             "note":"Pixel heuristics only; verify meaningful movement, safety and narrative manually."}
 
-def write_motion(beats,folder,key):
+def write_motion(beats,folder,key,project=None,aspect=None):
     report=motion_report(beats,folder)
+    if any(b.get("scene",{}).get("style")=="flat_v2_2" for b in beats):
+        from connected_quality import report as connected_report
+        report["connected"]=connected_report(beats,project,aspect)
+        report["blocked"].extend(report["connected"]["blocked"]);report["warnings"].extend(report["connected"]["warnings"])
     save(Path(folder)/"motion_manifest.json",{"key":key,**report})
     return report
 
@@ -51,6 +55,10 @@ def audit_visual(episode,project,key):
         except (ValueError,OSError,TypeError) as exc: issues.append(f"{b['id']}: {exc}")
     saved=load(folder/"motion_manifest.json")
     report=motion_report(episode["beats"],folder)
+    if episode.get("visual_standard")=="flat_v2_2":
+        from connected_quality import report as connected_report
+        report["connected"]=connected_report(episode["beats"],project,episode["aspect"])
+        report["blocked"].extend(report["connected"]["blocked"]);report["warnings"].extend(report["connected"]["warnings"])
     if saved!={"key":key,**report}: issues.append("Motion preview stale or changed")
     issues.extend(report["blocked"])
     review=load(project/"growth_v2/visual_review.json")
@@ -59,6 +67,9 @@ def audit_visual(episode,project,key):
     if not isinstance(review.get("reviewer"),str) or not review["reviewer"].strip(): issues.append("Visual reviewer required")
     for k in ("approved","storytelling","meaningful_motion","caption_safe","continuity","factual_visuals","thumbnail_promise","mobile_readability"):
         if review.get(k) is not True: issues.append(f"Missing visual approval: {k}")
+    if episode.get("visual_standard")=="flat_v2_2":
+        for k in ("script_action_match","object_contact","mechanism_accuracy","captioned_playback","mobile_thumbnail_review"):
+            if review.get(k) is not True: issues.append(f"Missing connected visual approval: {k}")
     if report["warnings"] and (not isinstance(review.get("warning_resolution"),str) or not review["warning_resolution"].strip()):
         issues.append("Resolve motion/composition warnings in visual review")
     return issues

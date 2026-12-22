@@ -38,6 +38,10 @@ def input_manifest(project, episode):
     if episode.get("render_profile")=="cinematic_v2":
         renderer_hashes.update({name:sha(scripts/name) for name in ("cinematic.py","visual_quality.py","thumbnail_quality.py","flat_quality.py","asset_library.py","svg_factory.py","flat_v2.py")})
         renderer_hashes.update({"cinematic_template":sha(TEMPLATE),"animation_engine":sha(ENGINE),"character_rig":sha(RIG)})
+    if episode.get("visual_standard")=="flat_v2_2":
+        renderer_hashes.update({name:sha(scripts/name) for name in ("scene_graph.py","connected_quality.py","voice_timing.py")})
+        renderer_hashes["mechanism_engine"]=sha(scripts.parent/"templates/mechanism_engine.js")
+        paths.update(f"growth_v2/thumbnails/mobile_{i}.png" for i in range(1,4))
     return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)},
             "renderer":renderer_hashes,"template":sha(scripts.parent/"templates/scene.html")}
 

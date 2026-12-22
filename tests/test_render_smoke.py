@@ -106,3 +106,28 @@ class MediaSmoke(unittest.TestCase):
                     out=p/"flat.mp4"
                     render_animated_video([beat],[.5],p,wav,ass,out,aspect,24)
                     verify_video(out,aspect,24,.5)
+
+
+    @unittest.skipUnless(os.getenv("RUN_RENDER_SMOKE")=="1","Explicit browser smoke only")
+    def test_connected_cross_topic_render(self):
+        from test_flat_v22 import gears,interaction,audio_fixture,words_for
+        from render_2d import render_preview_frames,render_animated_video,write_ass_captions
+        from release_manifest import sha
+        from connected_quality import report
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t)
+            for aspect,factory in (("9:16",gears),("16:9",interaction)):
+                with self.subTest(aspect=aspect,topic=factory.__name__):
+                    p=root/aspect.replace(":","x");p.mkdir();b=factory(aspect);audio_fixture(p,b)
+                    folder=p/"preview"
+                    render_preview_frames([b],p,folder,aspect,durations=[1])
+                    self.assertNotEqual(sha(folder/"motion_000_0.png"),sha(folder/"motion_000_2.png"))
+                    before=sha(folder/"motion_000_1.png")
+                    render_preview_frames([b],p,folder,aspect,durations=[1])
+                    self.assertEqual(before,sha(folder/"motion_000_1.png"))
+                    # Render actual captioned clip; no final approval inferred.
+                    ass=p/"captions.ass";write_ass_captions(words_for(b),ass,aspect,flat=True)
+                    out=p/"connected.mp4"
+                    render_animated_video([b],[1],p,p/"data/narration.wav",ass,out,aspect,24)
+                    verify_video(out,aspect,24,1)
+                    self.assertGreater(report([b],p,aspect)["caption_samples"],0)

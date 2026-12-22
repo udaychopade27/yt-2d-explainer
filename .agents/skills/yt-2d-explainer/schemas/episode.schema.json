@@ -125,7 +125,10 @@
       ]
     },
     "visual_standard": {
-      "const": "flat_v2_1"
+      "enum": [
+        "flat_v2_1",
+        "flat_v2_2"
+      ]
     }
   },
   "allOf": [

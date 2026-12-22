@@ -1,7 +1,7 @@
 """Versioned procedural asset catalog and author-controlled animation recipes."""
 from svg_factory import environment, character, prop, effect
 from episode_schema import digest
-CATALOG={"environment":["room","coast","workshop"],"character":["person"],"prop":["door","window","lever","wheel","boat","tree"],"effect":["smoke","flame","water","wind"]}
+CATALOG={"environment":["room","coast","workshop"],"character":["person"],"prop":["door","window","lever","wheel","boat","tree","beam","fulcrum","load","gear"],"effect":["smoke","flame","water","wind","shoreline"]}
 MOVES={
  "still":[{"t":0},{"t":1}],
  "enter":[{"t":0,"x":-18,"opacity":0},{"t":.35},{"t":1}],
@@ -14,7 +14,7 @@ MOVES={
  "sway":[{"t":0,"rotation":-6},{"t":.5,"rotation":6},{"t":1,"rotation":-6}]
 }
 def catalog():
-    return {"version":1,"assets":CATALOG,"motion_presets":list(MOVES),"rigs":["idle","walk","reach","react"],"paid_provider_calls":0}
+    return {"version":1,"assets":CATALOG,"motion_presets":list(MOVES),"rigs":["idle","walk","reach","react","hold"],"connected_models":["lever","pulley","gear","flow","interaction","custom"],"paid_provider_calls":0}
 
 def make_layer(spec,aspect):
     import copy

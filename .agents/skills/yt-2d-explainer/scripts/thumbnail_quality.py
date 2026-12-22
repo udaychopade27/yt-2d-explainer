@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from render_safety import asset_path
 from visual_quality import pixels, detail, distance
 
-def audit_sources(variants, project):
+def audit_sources(variants, project, *, connected=False):
     issues=[]; seen=[]
     for i,v in enumerate(variants,1):
         for rel in v["images"]:
@@ -14,6 +14,7 @@ def audit_sources(variants, project):
         focal=v.get("focal_points",[[.5,.5]]*len(v["images"]))
         if not isinstance(focal,list) or len(focal)!=len(v["images"]) or any(not isinstance(p,list) or len(p)!=2 or any(type(x) not in (int,float) or not 0<=x<=1 for x in p) for p in focal):
             issues.append(f"Variant {i}: invalid focal_points")
+        if connected and "protected_boxes" not in v: issues.append(f"Variant {i}: protected subject boxes required")
         if "protected_boxes" in v:
             boxes=v["protected_boxes"]
             if not isinstance(boxes,list) or len(boxes)!=len(v["images"]):
@@ -26,6 +27,10 @@ def audit_sources(variants, project):
                     with Image.open(asset_path(project,rel)) as src:
                         layer={"box":[0,0,50 if v["layout"]=="split" else 100,100],"role":"background","focal_point":point,"protected_box":box}
                         issues.extend(f"Variant {i}: {msg}" for msg in crop_issues(layer,src.size,"16:9"))
+                        if connected:
+                            from flat_quality import coverage
+                            x,y,w,h=coverage(layer,src.size,"16:9");px,py,pw,ph=box
+                            if px<x-1e-6 or py<y-1e-6 or px+pw>x+w+1e-6 or py+ph>y+h+1e-6: issues.append(f"Variant {i}: protected subject clipped")
         if v.get("text_position","bottom") not in ("bottom","top"): issues.append(f"Variant {i}: unsupported text position")
     return issues
 
@@ -38,7 +43,7 @@ def audit_outputs(paths):
         images.append(im)
     return issues
 
-def compose(v,project,font_path):
+def compose(v,project,font_path, *, connected=False):
     """Full-bleed focal point crop, optional real split, adaptive lower/upper gradient."""
     canvas=Image.new("RGB",(1280,720))
     split=v["layout"]=="split"
@@ -60,5 +65,16 @@ def compose(v,project,font_path):
         if draw.textlength(text,font=font)<=1180: break
     else: raise ValueError("Thumbnail copy too long for mobile")
     y=34 if top else 720-size-56
+    if connected:
+        from flat_quality import coverage
+        from connected_quality import overlaps
+        tb=draw.textbbox((640,y),text,font=font,anchor="ma",stroke_width=6)
+        for i,(rel,box,focus) in enumerate(zip(v["images"],v["protected_boxes"],v.get("focal_points",[[.5,.5]]*len(v["images"])))):
+            with Image.open(asset_path(project,rel)) as src:
+                layer={"box":[0,0,50 if split else 100,100],"focal_point":focus}
+                x0,y0,cw,ch=coverage(layer,src.size,"16:9")
+                px,py,pw,ph=box;panel=640 if split else 1280
+                rect=[(px-x0)/cw*panel+i*panel,(py-y0)/ch*720,(px+pw-x0)/cw*panel+i*panel,(py+ph-y0)/ch*720]
+                if overlaps(rect,tb): raise ValueError("Thumbnail text overlaps protected subject")
     draw.text((640,y),text,font=font,anchor="ma",fill="#f2b23e",stroke_width=6,stroke_fill="#07111f")
     return canvas

@@ -17,3 +17,29 @@ def choose_cuts(targets, pauses, duration):
             if not previous<target<limit: raise ValueError("No nonoverlapping sentence split")
             cuts.append((target,target))
     return cuts
+
+def event_schedule(beat, index, words, start, duration):
+    """Resolve unique exact script phrases to word timings; estimated words require review."""
+    from words import norm
+    ws=[w for w in words if w["line"]==index]
+    tokens=[norm(w["w"]) for w in ws]
+    result={};warnings=[]
+    for e in beat["scene"]["graph"].get("events",[]):
+        phrase=[norm(w) for w in e["phrase"].split() if norm(w)]
+        matches=[i for i in range(len(tokens)) if tokens[i:i+len(phrase)]==phrase]
+        if len(matches)!=1: raise ValueError(f"{beat['id']}: ambiguous or missing timed phrase {e['phrase']}")
+        i=matches[0];a=(float(ws[i]["s"])-start)/duration;b=a+e["seconds"]/duration
+        if not 0<=a<b<=1+1e-6: raise ValueError(f"{beat['id']}: event does not fit beat: {e['id']}")
+        if any(w.get("alignment")!="matched" for w in ws[i:i+len(phrase)]):
+            warnings.append(f"{beat['id']}: {e['id']} uses unverified/interpolated word timing")
+        result[e["id"]]=[a,min(1,b)]
+    return result,warnings
+
+def schedules(beats, words, durations):
+    result=[];warnings=[];start=0
+    for i,(b,d) in enumerate(zip(beats,durations)):
+        if b.get("scene",{}).get("style")=="flat_v2_2":
+            r,w=event_schedule(b,i,words,start,d);result.append(r);warnings.extend(w)
+        else: result.append({})
+        start+=d
+    return result,warnings
