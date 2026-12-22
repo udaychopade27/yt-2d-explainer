@@ -22,3 +22,9 @@ class Evidence(unittest.TestCase):
     def test_empty_fails(self):
         from evidence import review_evidence
         self.assertTrue(review_evidence({"topic":"X","beats":[]}, {"topic":"X","claims":[]}))
+
+class Topic(unittest.TestCase):
+    def test_no_fake_score(self):
+        from topic_discovery import rank
+        self.assertIsNone(rank([{"topic":"Example"}])[0]["score"])
+        self.assertEqual(rank([{"topic":"Example"}],[{"topic":"Example","video_id":"ID"}])[0]["duplicate_video_ids"],["ID"])
