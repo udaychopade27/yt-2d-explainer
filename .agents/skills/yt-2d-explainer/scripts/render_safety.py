@@ -60,4 +60,8 @@ def check_lines(beats, lines, duration):
 def preview_key(beats, root, aspect, template):
     hashes = {b["image"]:hashlib.sha256(asset_path(root,b["image"]).read_bytes()).hexdigest() for b in beats if b.get("image")}
     hashes["template"]=hashlib.sha256(Path(template).read_bytes()).hexdigest()
+    for rel in ("data/lines.json", "data/narration.wav"):
+        file = Path(root) / rel
+        if file.is_file():
+            hashes[rel] = hashlib.sha256(file.read_bytes()).hexdigest()
     return digest([beats,aspect,hashes])

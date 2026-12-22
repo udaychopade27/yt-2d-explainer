@@ -13,6 +13,9 @@ def audit_variants(variants):
             concept = required_text(v,"concept")
             required_text(v,"promise")
             layout = required_text(v,"layout")
+            images = v.get("images")
+            if not isinstance(images,list) or len(images)!=(2 if layout=="split" else 1) or any(not isinstance(p,str) or not p for p in images):
+                issues.append("Provide local images for each layout")
             if layout not in {"split","single","diagram"}:
                 issues.append("Unsupported thumbnail layout")
             if len(title)>100 or len(hook.split())>4 or len(hook)>30:

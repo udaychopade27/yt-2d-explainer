@@ -35,7 +35,7 @@ class Topic(unittest.TestCase):
 class Packaging(unittest.TestCase):
     def test_title_without_number(self):
         from packaging import audit_variants
-        variants=[{"title":f"Why the {name} works","thumbnail_text":name,"concept":name,"promise":"Explain mechanism","layout":layout} for name, layout in zip(["wheel","lever","pulley"],["split","single","diagram"])]
+        variants=[{"title":f"Why the {name} works","thumbnail_text":name,"concept":name,"promise":"Explain mechanism","layout":layout,"images":["a.png","b.png"] if layout=="split" else ["a.png"]} for name, layout in zip(["wheel","lever","pulley"],["split","single","diagram"])]
         self.assertEqual(audit_variants(variants),[])
         self.assertTrue(audit_variants(variants[:2]))
 
@@ -94,3 +94,34 @@ class Integrated(unittest.TestCase):
     def test_unicode_words(self):
         from words import norm
         self.assertEqual(norm("मराठी"),"मरठ") # combining marks excluded, letters retained
+
+    def test_complete_reviews_and_stale_preview(self):
+        from datetime import date
+        import hashlib
+        from episode_schema import save
+        from growth_v2 import audit
+        from render_safety import preview_key
+        from render_2d import TEMPLATE_HTML
+        with TemporaryDirectory() as tmp:
+            p=Path(tmp); base=p/"growth_v2"; d=p/"data"; d.mkdir()
+            (d/"lines.json").write_text("[]")
+            (d/"narration.wav").write_bytes(b"synthetic test")
+            beats=[{"id":"a","text":"Why does it work?","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>","claim_ids":["c"]},{"id":"b","text":"Force changes direction","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>","claim_ids":["c"]}]
+            episode={"schema_version":2,"topic":"Example","format":"short","aspect":"9:16","target_seconds":45,"beats":beats,"open_loops":[{"question":"Why?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
+            save(base/"research.json",{"topic":"Example","claims":[{"id":"c","statement":"Test claim","url":"https://example.com","locator":"Section 1","caveats":"Test only","reviewer":"fixture","reviewed_on":date.today().isoformat(),"status":"approved","safety_critical":False}]})
+            (p/"a.png").write_bytes(b"test asset"); (p/"b.png").write_bytes(b"test asset")
+            variants=[{"title":f"Why {name} works","thumbnail_text":name,"concept":name,"promise":"Explain","layout":layout,"images":["a.png","b.png"] if layout=="split" else ["a.png"]} for name,layout in zip(["wheel","lever","pulley"],["split","single","diagram"])]
+            save(base/"packaging.json",variants)
+            thumbs=base/"thumbnails"; thumbs.mkdir()
+            for i in range(1,4): (thumbs/f"variant_{i}.png").write_bytes(b"fixture")
+            save(base/"publish.json",{"series":"test","viewer_benefit":"test","next_episode":"test","description":"test","related_video_id":"abcdefghijk"})
+            assets=[{"path":name,"rights_basis":"fixture","source":"fixture","license":"fixture","sha256":hashlib.sha256((p/name).read_bytes()).hexdigest()} for name in ("a.png","b.png")]
+            save(base/"compliance.json",{"episode_sha256":digest(episode),"reviewer":"fixture","original_contribution":"test","advertiser_review":"test","synthetic_disclosure":"test","safety_review":"test","decision":"approved","reviewed_on":date.today().isoformat(),"assets":assets,"cost":{"currency":"INR","production_minutes":1,"cash_spent":0}})
+            key=preview_key(beats,p,"9:16",TEMPLATE_HTML)
+            grid=p/"renders/preview_grid_9x16.png"; grid.parent.mkdir(); grid.write_bytes(b"test grid")
+            review={"key":key,"grid_sha256":hashlib.sha256(grid.read_bytes()).hexdigest()}
+            save(p/"renders/beats_9x16/preview_manifest.json",review)
+            save(base/"preview_approval.json",{**review,"reviewer":"fixture","approved":True})
+            self.assertEqual(audit(p,episode)["status"],"editorial_checks_passed")
+            (d/"narration.wav").write_bytes(b"changed timing")
+            self.assertEqual(audit(p,episode)["status"],"blocked")

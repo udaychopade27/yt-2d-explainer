@@ -3,7 +3,7 @@ from datetime import date
 from pathlib import Path
 import hashlib
 import math
-from episode_schema import required_text, digest
+from episode_schema import required_text, digest, load
 from render_safety import asset_path
 
 def audit_compliance(episode, record, root):
@@ -23,6 +23,14 @@ def audit_compliance(episode, record, root):
         issues.append("Current review date required")
     assets={a.get("path"):a for a in record.get("assets",[])}
     required={b["image"] for b in episode["beats"] if b.get("image")}
+    packaging = Path(root)/"growth_v2/packaging.json"
+    if packaging.exists():
+        for variant in load(packaging):
+            required.update(variant.get("images",[]))
+    for i in range(1,4):
+        thumb = Path(root)/"growth_v2/thumbnails"/f"variant_{i}.png"
+        if not thumb.is_file():
+            issues.append(f"Missing thumbnail export {i}")
     for path in required | set(assets):
         try:
             a=assets[path]
