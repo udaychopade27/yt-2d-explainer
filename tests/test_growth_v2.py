@@ -42,7 +42,7 @@ class Packaging(unittest.TestCase):
 class Retention(unittest.TestCase):
     def test_real_payoff(self):
         from retention_v2 import audit_retention
-        e={"beats":[{"id":"a","text":"Why does it work?"},{"id":"b","text":"Force changes direction"}],"open_loops":[{"question":"Why?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
+        e={"beats":[{"id":"a","text":"Why does it work?"},{"id":"b","text":"Force changes direction"}],"open_loops":[{"question":"Why does it work?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
         self.assertEqual(audit_retention(e),[])
         e["open_loops"][0]["payoff"]="Not in narration"
         self.assertTrue(audit_retention(e))
@@ -89,7 +89,7 @@ class Integrated(unittest.TestCase):
             episode=adapt_legacy({"beats":[{"text":"Narration","visual_type":"SVG_DIAGRAM","svg_code":"<svg/>"}]},"Example","short",45)
             result=audit(Path(tmp),episode)
             self.assertEqual(result["status"],"blocked")
-            self.assertEqual(len(result["gates"]),7)
+            self.assertEqual(len(result["gates"]),8)
             self.assertTrue(all(result["gates"].values()))
     def test_unicode_words(self):
         from words import norm
@@ -113,7 +113,7 @@ class Integrated(unittest.TestCase):
             lines=[{"text":b["text"],"start":i*20,"end":i*20+10} for i,b in enumerate(beats)]
             save(d/"lines.json",{"lines":lines})
             save(d/"words.json",[{"line":i,"w":word,"s":i*20+k,"e":i*20+k+.5} for i,b in enumerate(beats) for k,word in enumerate(b["text"].split())])
-            episode={"schema_version":2,"topic":"Example","format":"short","aspect":"9:16","target_seconds":45,"beats":beats,"open_loops":[{"question":"Why?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
+            episode={"schema_version":2,"topic":"Example","format":"short","aspect":"9:16","target_seconds":45,"beats":beats,"open_loops":[{"question":"Why does it work?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
             save(base/"research.json",{"topic":"Example","claims":[{"id":"c","statement":"Test claim","url":"https://example.com","locator":"Section 1","caveats":"Test only","reviewer":"fixture","reviewed_on":date.today().isoformat(),"status":"approved","safety_critical":False}]})
             for name in ("a.png","b.png"): Image.new("RGB",(10,10)).save(p/name)
             (p/"font.ttf").write_bytes(b"test-only font record")
@@ -122,6 +122,7 @@ class Integrated(unittest.TestCase):
             thumbs=base/"thumbnails"; thumbs.mkdir()
             for i in range(1,4): Image.new("RGB",(1280,720),(i,0,0)).save(thumbs/f"variant_{i}.png")
             save(thumbs/"manifest.json",{"variants_sha256":digest(variants),"font":"font.ttf","font_sha256":sha(p/"font.ttf"),"images":{n:sha(p/n) for n in ("a.png","b.png")},"outputs":{f"variant_{i}.png":sha(thumbs/f"variant_{i}.png") for i in range(1,4)}})
+            save(base/"history.json",{"reviewer":"fixture","scope":"test only","videos":[],"empty_reason":"synthetic fixture"})
             save(base/"publish.json",{"series":"test","viewer_benefit":"test","next_episode":"test","description":"test","related_video_id":"abcdefghijk"})
             assets=[{"path":name,"rights_basis":"fixture","source":"fixture","license":"fixture","sha256":hashlib.sha256((p/name).read_bytes()).hexdigest()} for name in ("a.png","b.png","font.ttf","data/narration.wav")]
             compliance={"episode_sha256":digest(episode),"reviewer":"fixture","original_contribution":"test","advertiser_review":"test","synthetic_disclosure":"test","safety_review":"test","decision":"approved","reviewed_on":date.today().isoformat(),"assets":assets,"cost":{"currency":"INR","production_minutes":1,"cash_spent":0}}
@@ -204,3 +205,13 @@ class HardeningGrowth(unittest.TestCase):
             self.assertTrue((dest/"a.png").is_file())
             self.assertFalse((dest/"growth_v2/compliance.json").exists())
             with self.assertRaises(ValueError): prepare(p,dest)
+
+    def test_originality_detects_reused_narration(self):
+        from originality import audit_history
+        text="One two three four five six seven eight"
+        e={"beats":[{"text":text}]}
+        h={"reviewer":"fixture","scope":"last uploads","videos":[{"video_id":"abcdefghijk","transcript":text,"opening":text}]}
+        self.assertTrue(audit_history(e,h))
+        h["videos"][0]["transcript"]="Completely unrelated topic with different wording"
+        h["videos"][0]["opening"]="Completely unrelated topic with different wording"
+        self.assertFalse(audit_history(e,h))

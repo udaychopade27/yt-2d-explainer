@@ -14,7 +14,7 @@ def prepare(source,destination):
     paths={b["image"] for b in episode["beats"] if b.get("image")}
     paths.update(b["sfx"] for b in episode["beats"] if b.get("sfx"))
     if episode.get("ambient"): paths.add(episode["ambient"])
-    for name in ("research.json","packaging.json","publish.json"):
+    for name in ("research.json","packaging.json","publish.json","history.json"):
         rel=f"growth_v2/{name}"
         if (source/rel).is_file(): paths.add(rel)
     if "growth_v2/packaging.json" in paths:

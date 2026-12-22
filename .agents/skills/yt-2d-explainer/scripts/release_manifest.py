@@ -13,7 +13,7 @@ def sha(path):
 
 def input_manifest(project, episode):
     base=Path(project)
-    paths={"growth_v2/research.json","growth_v2/packaging.json","growth_v2/publish.json",
+    paths={"growth_v2/research.json","growth_v2/packaging.json","growth_v2/publish.json","growth_v2/history.json",
            "growth_v2/thumbnails/manifest.json","data/narration.wav","data/lines.json","data/words.json"}
     paths.update(f"growth_v2/thumbnails/variant_{i}.png" for i in range(1,4))
     aspect = episode["aspect"].replace(":","x")
@@ -40,6 +40,10 @@ def review_final(project, episode, video, review):
         return ["Final video changed or review does not match"]
     from media_validation import verify_video,audio_duration
     verify_video(video,episode["aspect"],24,audio_duration(Path(project)/"data/narration.wav"))
+    from datetime import date
+    reviewed=date.fromisoformat(review.get("reviewed_on",""))
+    if not 0 <= (date.today()-reviewed).days <= 90 or review.get("input_manifest_sha256")!=manifest["input_manifest_sha256"]:
+        return ["Current final review tied to render inputs required"]
     if review.get("approved") is not True or not isinstance(review.get("reviewer"),str) or not review["reviewer"].strip():
         return ["Final human playback approval required"]
     for field in ("playback","captions","facts","rights","disclosures"):

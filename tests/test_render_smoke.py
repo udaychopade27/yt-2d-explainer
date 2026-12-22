@@ -1,0 +1,40 @@
+"""Synthetic runtime smoke; browser job opts in after installing Chromium."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import wave
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/".agents/skills/yt-2d-explainer/scripts"))
+from media_validation import verify_video
+
+class MediaSmoke(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg unavailable")
+    def test_video_probe_and_wrong_profile(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)/"test.mp4"
+            subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","color=black:size=1080x1920:rate=24",
+                            "-f","lavfi","-i","sine=frequency=440:sample_rate=48000","-t","0.5",
+                            "-c:v","libx264","-threads","1","-pix_fmt","yuv420p","-c:a","aac",str(p)],check=True)
+            self.assertEqual(verify_video(p,"9:16",24,.5)["fps"],24)
+            with self.assertRaises(ValueError): verify_video(p,"16:9",24,.5)
+
+    @unittest.skipUnless(os.getenv("RUN_RENDER_SMOKE")=="1","Explicit browser smoke only")
+    def test_real_browser_and_ffmpeg_both_aspects(self):
+        from render_2d import render_animated_video,render_preview_frames,write_ass_captions
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t); wav=p/"audio.wav"
+            with wave.open(str(wav),"wb") as w:
+                w.setparams((1,2,24000,0,"NONE","not compressed")); w.writeframes(b"\0\0"*12000)
+            beats=[{"text":"Fixture","visual_type":"SVG_DIAGRAM","svg_code":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="60" fill="#38bdf8"/></svg>'}]
+            for aspect in ("16:9","9:16"):
+                with self.subTest(aspect=aspect):
+                    frames=render_preview_frames(beats,p,p/aspect.replace(":","x"),aspect,durations=[.5])
+                    self.assertTrue(frames[0].is_file())
+                    ass=p/"captions.ass"
+                    write_ass_captions([{"line":0,"w":"Fixture","s":0,"e":.4}],ass,aspect)
+                    out=p/"test.mp4"
+                    render_animated_video(beats,[.5],p,wav,ass,out,aspect,24)
+                    verify_video(out,aspect,24,.5)

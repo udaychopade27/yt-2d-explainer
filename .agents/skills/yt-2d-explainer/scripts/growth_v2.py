@@ -11,6 +11,7 @@ def audit(project, episode):
     from retention_v2 import audit_retention
     from publish_kit import audit_publish
     from compliance import audit_compliance
+    from originality import audit_history
     from render_safety import preview_key
     from render_2d import TEMPLATE_HTML
     from media_validation import audio_inputs, check_png
@@ -41,10 +42,15 @@ def audit(project, episode):
         variants = load(base/"packaging.json")
         return audit_variants(variants) or audit_exports(variants,project)
     def media():
-        audio_inputs(episode,project)
+        duration,_=audio_inputs(episode,project)
+        from publish_kit import chapters
+        plan=load(base/"publish.json")
+        if plan.get("chapters") and not chapters(plan["chapters"],duration):
+            return ["Chapters do not fit actual render duration"]
         return []
     results = {
         "media": check("media",media),
+        "originality": check("originality",lambda: audit_history(episode,load(base/"history.json"))),
         "research": check("research", lambda: review_evidence(episode,load(base/"research.json"))),
         "packaging": check("packaging",packaging),
         "retention": check("retention",lambda: audit_retention(episode)),

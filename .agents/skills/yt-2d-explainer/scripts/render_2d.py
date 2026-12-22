@@ -557,7 +557,9 @@ def render_animated_video(
         "-i",
         str(wav_path.resolve()),
     ]
-    if ass_path and ass_path.exists():
+    if ass_path:
+        if not ass_path.is_file() or ass_path.name != "captions.ass":
+            raise ValueError("Caption file must exist and be named captions.ass")
         cmd += ["-vf", "ass=filename=captions.ass"]
 
     cmd += [
