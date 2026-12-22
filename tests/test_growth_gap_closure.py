@@ -19,6 +19,18 @@ class Draft(unittest.TestCase):
         self.assertEqual(result["authoring_status"],"draft_requires_review")
         r["claims"][0]["statement"]="Changed"
         with self.assertRaises(ValueError): materialize(d,r,a)
+    def test_direct_connected_draft_materialization(self):
+        from test_flat_v22 import gears
+        import copy
+        r=research();d=draft(r,"short",45,"How does a lever work?","1")
+        # Static synthetic fixture checks materialization, not factual illustration quality.
+        scene=gears("9:16")["scene"]
+        scene["graph"]={"entities":{"small":"Diagram subject","large":"Comparison subject"},"static_reason":"Static comparison fixture"}
+        for l in scene["layers"]:l["keyframes"]=[{"t":0},{"t":1}]
+        a={"editor":"fixture","draft_sha256":digest(d),"visual_standard":"flat_v2_2","beats":{b["id"]:{"text":b["text"],"visual_type":"CINEMATIC","scene":copy.deepcopy(scene)} for b in d["beats"]}}
+        output=materialize(d,r,a)
+        self.assertEqual(output["visual_standard"],"flat_v2_2")
+        self.assertEqual(output["beats"][1]["claim_ids"],d["beats"][1]["claim_ids"])
     def test_safety_or_unapproved_not_auto_written(self):
         r=research(); r["claims"][0]["safety_critical"]=True; r["claims"][0]["qualified_reviewer"]="fixture"
         with self.assertRaises(ValueError): draft(r,"short",45,"How?","1")

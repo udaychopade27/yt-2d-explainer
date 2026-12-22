@@ -150,6 +150,7 @@ def storyboard(episode):
             "beats":[{"id":b["id"],"narration":b["text"],"claim_ids":b["claim_ids"],
                       "shot_suggestion":"establishing" if i==0 else "reveal" if b.get("role")=="payoff" else "mechanism",
                       "required_fields":["subject","environment","action","visual_intent","continuity","transition","layers","camera"],
+                      "connected_v2_2":{"required_for_new_projects":["graph","caption_position"],"entities":"List every essential subject by layer ID","events":"Map unique spoken phrases to animated roles, action and observable result","relations":"Declare contact anchors and supported models when relevant","static_reason":"Explain any intentionally static shot"},
                       "asset_instruction":"Create or reuse approved aspect-specific artwork; no text-card fallback.",
                       "shot_brief":{"environment":"Author concrete location and lighting","subject":"Author recognizable physical subject","action":"Show the narrated event or mechanism","composition":"Specify native aspect, focal point and caption-safe region","continuity":"Reference approved character/environment assets","motion":"Specify layered positions and keyframes at narration-relative times"},
                       "budget":{"paid_generation_allowed":False,"fallback":"approved local art or original object SVG, otherwise blocked"}}

@@ -35,6 +35,8 @@ def draft(research, fmt, seconds, question, payoff_claim, *, next_lesson=None, w
         beats.append({"id":f"b{len(beats)+1:03}","role":"cta","text":f"If that helped, subscribe for more explanations. For the next lesson, explore {next_lesson.strip().rstrip('.?!')}.",
                       "claim_ids":[],"editorial_exception":"Optional channel invitation, not a factual assertion",
                       "visual_brief":{"purpose":"Point to a relevant next lesson","subject":next_lesson.strip(),"suggested_type":"ILLUSTRATION"}})
+    for b in beats:
+        b["visual_brief"]["connected_plan"]={"required_entities":"Author subject layer IDs and meanings","events":"Quote a unique phrase in the final narration, describe action and observable result","relationships":"Specify contact anchors or explain static staging","framing":"Plan native aspect and caption placement"}
     payoff=next(b for b in beats if b["role"]=="payoff")
     count=sum(len(b["text"].split()) for b in beats)
     estimate=round(count*60/words_per_minute,1)
@@ -55,6 +57,8 @@ def materialize(draft_data, research, assignments):
     mapping=assignments.get("beats")
     if not isinstance(mapping,dict) or set(mapping)!={b["id"] for b in draft_data["beats"]}:
         raise ValueError("One explicit authored visual and narration mapping per draft beat required")
+    standard=assignments.get("visual_standard")
+    if standard not in (None,"flat_v2_1","flat_v2_2"): raise ValueError("Unknown visual standard")
     beats=[]
     for b in draft_data["beats"]:
         a=mapping[b["id"]]
@@ -63,6 +67,10 @@ def materialize(draft_data, research, assignments):
         if visual not in ("SVG_DIAGRAM","ILLUSTRATION","CINEMATIC"): raise ValueError("Unsupported visual type")
         key="scene" if visual=="CINEMATIC" else "svg_code" if visual=="SVG_DIAGRAM" else "image"
         payload=a.get("scene") if visual=="CINEMATIC" else required_text(a,key)
+        if standard:
+            if key!="scene": raise ValueError("Flat visual standard requires cinematic scenes")
+            from flat_v2 import scene_from_spec
+            payload=scene_from_spec(payload,draft_data["aspect"],standard)
         if key=="svg_code":
             from render_safety import validate_svg
             validate_svg(payload)
@@ -72,6 +80,7 @@ def materialize(draft_data, research, assignments):
     episode=validate({"schema_version":2,"topic":draft_data["topic"],"format":draft_data["format"],"aspect":draft_data["aspect"],
                       "target_seconds":draft_data["target_seconds"],"beats":beats,
                       **({"render_profile":"cinematic_v2"} if any(b["visual_type"]=="CINEMATIC" for b in beats) else {}),
+                      **({"visual_standard":standard} if standard else {}),
                       "open_loops":assignments.get("open_loops",draft_data["open_loops"]),
                       "draft_sha256":digest(draft_data),"authoring_status":"draft_requires_review"})
     from retention_v2 import audit_retention
