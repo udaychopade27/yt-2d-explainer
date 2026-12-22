@@ -380,10 +380,15 @@ class RetentionScriptEngine:
         winning_choice: str = "A",
         target_riddles: int = 10,
     ) -> Dict[str, Any]:
+        if fmt not in ("short", "9:16", "long", "longform", "16:9"):
+            raise ValueError("Unknown format")
         is_long = fmt in ("long", "longform", "16:9")
         if is_long:
-            return self._generate_longform(topic, dossier=dossier, target_riddles=max(8, min(10, target_riddles)))
-        return self._generate_short(topic, dossier=dossier, winning_choice=winning_choice)
+            result = self._generate_longform(topic, dossier=dossier, target_riddles=max(8, min(10, target_riddles)))
+        else:
+            result = self._generate_short(topic, dossier=dossier, winning_choice=winning_choice)
+        result["research_status"] = "draft_unverified"
+        return result
 
     def _build_opening_candidates(self, topic: str, first_riddle: Dict[str, Any], fmt: str) -> List[Dict[str, Any]]:
         """Generate multiple opening concepts and score them to pick the strongest cold open."""

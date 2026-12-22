@@ -35,3 +35,11 @@ class Packaging(unittest.TestCase):
         variants=[{"title":f"Why the {name} works","thumbnail_text":name,"concept":name,"promise":"Explain mechanism","layout":layout} for name, layout in zip(["wheel","lever","pulley"],["split","single","diagram"])]
         self.assertEqual(audit_variants(variants),[])
         self.assertTrue(audit_variants(variants[:2]))
+
+class Retention(unittest.TestCase):
+    def test_real_payoff(self):
+        from retention_v2 import audit_retention
+        e={"beats":[{"id":"a","text":"Why does it work?"},{"id":"b","text":"Force changes direction"}],"open_loops":[{"question":"Why?","payoff":"Force changes direction","open_beat":"a","payoff_beat":"b"}]}
+        self.assertEqual(audit_retention(e),[])
+        e["open_loops"][0]["payoff"]="Not in narration"
+        self.assertTrue(audit_retention(e))
