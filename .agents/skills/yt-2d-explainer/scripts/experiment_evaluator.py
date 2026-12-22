@@ -10,6 +10,7 @@ def evaluate(data):
     den,num=METRICS[metric]
     if data.get("format") not in ("short","longform","deep_dive") or not data.get("traffic_source") or data.get("window_days") not in (7,28):
         raise ValueError("Declare format, traffic source and 7/28-day age window")
+    if metric=="subscribers_per_1000" and data["format"]=="short": den="engaged_views"
     minimum=data.get("minimum_exposure",1000)
     min_videos=data.get("minimum_videos",3)
     if type(minimum) is not int or minimum<1 or type(min_videos) is not int or min_videos<3:
@@ -44,5 +45,5 @@ def evaluate(data):
     a,b=groups["control"]["value"],groups["treatment"]["value"]
     delta=b-a if a is not None and b is not None else None
     decision="insufficient_evidence" if not eligible else "candidate_improvement" if delta>=threshold else "candidate_decline" if delta<=-threshold else "no_material_difference"
-    return {"metric":metric,"cohorts":groups,"difference":delta,"status":decision,"automatic_rule_change":False,
+    return {"metric":metric,"exposure_metric":den,"cohorts":groups,"difference":delta,"status":decision,"automatic_rule_change":False,
             "note":"Descriptive cohort comparison, not statistical significance or proof of causation. Review sample selection and confounders."}

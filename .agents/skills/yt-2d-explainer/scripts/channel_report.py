@@ -55,8 +55,8 @@ def summarize(report):
     breakdown=[]
     for fmt,items in sorted(groups.items()):
         # Shorts use engaged views where known; don't silently fall back to plays.
-        denominator="engaged_views" if fmt=="short" else "views"
-        pairs=[r for r in items if r[denominator] and r["subscribers_gained"] is not None]
+        denominator="engaged_views" if fmt=="short" else "views" if fmt=="longform" else None
+        pairs=[r for r in items if denominator and r[denominator] and r["subscribers_gained"] is not None]
         watched=[r["estimated_minutes_watched"] for r in items if r["estimated_minutes_watched"] is not None]
         breakdown.append({"format":fmt,"videos":len(items),"watch_hours_observed":sum(watched)/60 if watched else None,
             "watch_time_coverage":len(watched),"subscriber_conversion_denominator":denominator,

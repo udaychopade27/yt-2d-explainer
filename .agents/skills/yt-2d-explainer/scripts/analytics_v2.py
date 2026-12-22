@@ -50,14 +50,14 @@ def analyze(records):
                        "automatic_rule_change":False})
     return output
 
-def scene_retention(episode, lines, duration, points, *, video_id, window_days, source):
+def scene_retention(episode, lines, duration, points, *, video_id, window_days, source, calendar_period=False):
     """Map observed percent-of-video retention points to timed beats.
 
     No interpolation across missing points, no causal attribution, no auto-promoted rules.
     """
     from render_safety import check_lines
     check_lines(episode["beats"],lines,duration)
-    if window_days not in (7,28) or not video_id or not source:
+    if (window_days is not None if calendar_period else window_days not in (7,28)) or not video_id or not source:
         raise ValueError("Video ID, age window, and traffic source required")
     if not isinstance(points,list) or len(points)<2:
         raise ValueError("At least two measured points required")

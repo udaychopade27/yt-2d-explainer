@@ -18,3 +18,7 @@ __pycache__/
 *.webp
 *.srt
 *.ass
+
+# Private analytics and machine snapshots; never commit personal channel data.
+.private-analytics/
+.runtime-snapshots/

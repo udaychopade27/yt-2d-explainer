@@ -57,3 +57,27 @@ class RuntimeAndExperiments(unittest.TestCase):
         self.assertEqual(evaluate(data)["status"],"insufficient_evidence")
         data["treatment"][0]["window_days"]=28
         with self.assertRaises(ValueError): evaluate(data)
+
+    def test_published_retention_uses_actual_period_and_id(self):
+        from publication import map_report
+        episode={"beats":[{"id":"a","text":"A"},{"id":"b","text":"B"}]}
+        lines=[{"text":"A","start":0,"end":4},{"text":"B","start":5,"end":9}]
+        bind={"video_id":"abcdefghijk","published_on":"2026-01-01","duration_seconds":10,"video_sha256":"fixture","same_edit_confirmed":True}
+        report={"video_id":"abcdefghijk","date_from":"2026-01-01","date_to":"2026-03-31","traffic_source":"all",
+                "points":[{"elapsed_video_time_ratio":.1,"audience_watch_ratio":1.2},{"elapsed_video_time_ratio":.2,"audience_watch_ratio":.8},{"elapsed_video_time_ratio":.8,"audience_watch_ratio":.6}]}
+        result=map_report(episode,lines,bind,report)
+        self.assertEqual(result["window_type"],"calendar_period")
+        self.assertNotIn("window_days",result)
+        self.assertEqual(result["scenes"][0]["observed_drop_pp"],40)
+        report["video_id"]="abcdefghijl"
+        with self.assertRaises(ValueError): map_report(episode,lines,bind,report)
+
+    def test_shorts_experiment_does_not_use_raw_plays(self):
+        from experiment_evaluator import evaluate
+        segment={"format":"short","traffic_source":"feed","window_days":7}
+        data={**segment,"metric":"subscribers_per_1000","minimum_effect":1,"minimum_exposure":3,
+              "control":[{**segment,"video_id":f"c{i}","views":1000,"subscribers_gained":1} for i in range(3)],
+              "treatment":[{**segment,"video_id":f"t{i}","views":1000,"subscribers_gained":2} for i in range(3)]}
+        result=evaluate(data)
+        self.assertEqual(result["exposure_metric"],"engaged_views")
+        self.assertEqual(result["status"],"insufficient_evidence")

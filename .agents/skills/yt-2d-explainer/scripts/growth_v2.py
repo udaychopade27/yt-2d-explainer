@@ -91,6 +91,8 @@ def main():
     parser.add_argument("--question")
     parser.add_argument("--payoff-claim")
     parser.add_argument("--final-review", type=Path, help="Check final video against final_review.json")
+    parser.add_argument("--bind-publication",type=Path,help="Manual publication attestation JSON")
+    parser.add_argument("--published-retention",type=Path,help="Retention ratios for bound published edit")
     args = parser.parse_args()
     target = args.project / "growth_v2" / "episode.json"
     try:
@@ -162,6 +164,22 @@ def main():
                 save(target, data)
         else:
             data = validate(load(target))
+        if args.bind_publication:
+            from publication import bind
+            editorial=audit(args.project,data)
+            if editorial["status"]!="editorial_checks_passed": raise ValueError("Editorial gates must pass")
+            result=bind(args.project,data,load(args.bind_publication))
+            if not args.dry_run:
+                target_binding=args.project/"growth_v2/publication.json"
+                if target_binding.exists(): raise ValueError("Publication binding already exists")
+                save(target_binding,result)
+            print(json.dumps(result,indent=2))
+            return
+        if args.published_retention:
+            from publication import retention
+            result=retention(args.project,data,load(args.project/"growth_v2/publication.json"),load(args.published_retention))
+            print(json.dumps(result,indent=2))
+            return
         if args.scene_retention:
             from analytics_v2 import scene_retention
             from media_validation import audio_duration
