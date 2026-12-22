@@ -33,6 +33,8 @@ def motion_report(beats, folder):
         if max(changes)<.012: warnings.append(f"{b['id']}: little sampled motion")
         if prev is not None and distance(prev,frames[1])<.025: warnings.append(f"{b['id']}: similar consecutive composition")
         prev=frames[1]
+    from flat_quality import structural_warnings
+    warnings.extend(structural_warnings(beats))
     return {"files":{n:sha(folder/n) for n in files},"blocked":blocked,"warnings":warnings,
             "note":"Pixel heuristics only; verify meaningful movement, safety and narrative manually."}
 

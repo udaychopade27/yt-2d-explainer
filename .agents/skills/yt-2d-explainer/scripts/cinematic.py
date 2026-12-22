@@ -9,6 +9,7 @@ PROFILE = "cinematic_v2"
 SHOTS = {"establishing", "closeup", "character", "cutaway", "comparison", "mechanism", "reveal"}
 TEMPLATE = Path(__file__).resolve().parents[1]/"templates"/"scene_cinematic.html"
 ENGINE = TEMPLATE.with_name("animation_engine.js")
+RIG = TEMPLATE.with_name("character_rig.js")
 
 def number(v, lo, hi):
     if type(v) not in (int,float) or not math.isfinite(v) or not lo <= v <= hi:
@@ -46,6 +47,8 @@ def validate_scene(beat, root=None):
         required_text(scene,k)
     if scene.get("shot") not in SHOTS: raise ValueError("Unknown shot")
     if scene["transition"] not in ("cut","fade"): raise ValueError("Unsupported transition")
+    flat=scene.get("style")=="flat_v2_1"
+    if flat and scene.get("aspect") not in ("9:16","16:9"): raise ValueError("Flat scene requires native aspect")
     layers=scene.get("layers")
     if not isinstance(layers,list) or not 1<=len(layers)<=12: raise ValueError("Require 1..12 layers")
     ids=set(); subjects=0
@@ -68,19 +71,44 @@ def validate_scene(beat, root=None):
         if not isinstance(pivot,list) or len(pivot)!=2: raise ValueError("Invalid layer pivot")
         for val in pivot: number(val,0,100)
         kind=layer.get("kind")
+        if "rig" in layer and (kind!="svg" or layer["rig"] not in ("idle","walk","reach","react")): raise ValueError("Invalid character rig")
         if kind=="image":
+            if layer.get("fit","cover" if role=="background" else "contain") not in ("cover","contain"): raise ValueError("Unknown raster fit")
+            focal=layer.get("focal_point",[.5,.5])
+            if not isinstance(focal,list) or len(focal)!=2: raise ValueError("Invalid focal point")
+            for val in focal: number(val,0,1)
+            if "protected_box" in layer:
+                rect=layer["protected_box"]
+                if not isinstance(rect,list) or len(rect)!=4: raise ValueError("Invalid protected region")
+                px,py,pw,ph=rect
+                for val in rect: number(val,0,1)
+                if pw<=0 or ph<=0 or px+pw>1 or py+ph>1: raise ValueError("Invalid protected region")
             path=required_text(layer,"asset")
             if Path(path).is_absolute() or "\\" in path or ":" in path or ".." in Path(path).parts or Path(path).suffix.lower() not in (".png",".jpg",".jpeg",".webp"):
                 raise ValueError("Use project-local raster artwork")
             if root is not None:
                 from PIL import Image, ImageStat
                 with Image.open(asset_path(root,path)) as im:
+                    if flat:
+                        from flat_quality import crop_issues
+                        issues=crop_issues(layer,im.size,scene["aspect"])
+                        if issues: raise ValueError("; ".join(issues))
                     if min(im.size)<64: raise ValueError("Asset too small")
                     sample=im.convert("RGBA").resize((64,64))
                     if sample.getchannel("A").getextrema()[1]==0 or max(ImageStat.Stat(sample.convert("RGB")).stddev)<3:
                         raise ValueError("Blank or low-detail asset")
         elif kind=="svg":
             svg_subject(required_text(layer,"svg"))
+            if "rig" in layer:
+                node=ET.fromstring(layer["svg"])
+                parts=[e.get("data-part") for e in node.iter() if e.get("data-part")]
+                if sorted(parts)!=sorted(["leg-left","leg-right","arm-left","arm-right","head"]): raise ValueError("Rig requires exactly five named character parts")
+            if flat and role=="background":
+                vb=ET.fromstring(layer["svg"]).get("viewBox","").split()
+                try:
+                    _,_,vw,vh=map(float,vb); aw,ah=map(int,scene["aspect"].split(":"))
+                    if min(vw,vh)<=0 or abs(math.log((vw/vh)/(aw*w/(ah*h))))>.12: raise ValueError()
+                except (ValueError,ZeroDivisionError): raise ValueError("Flat vector background must match native layer aspect")
         elif kind=="particles":
             if role!="effect": raise ValueError("Particles may only be effects, not primary subjects")
             effect=layer.get("particles")

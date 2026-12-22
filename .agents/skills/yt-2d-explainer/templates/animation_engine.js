@@ -16,7 +16,7 @@ function apply(el,frames,t) {
 window.setProgress=function(p) {
   const t=Math.max(0,Math.min(1,Number(p)||0));
   apply(camera,scene.camera,t);
-  elements.forEach((el,i)=>apply(el,scene.layers[i].keyframes,t));
+  elements.forEach((el,i)=>{const layer=scene.layers[i];apply(el,layer.keyframes,t);if(layer.rig)window.applyCharacterRig(el,layer.rig,t);});
   particles.forEach(({el,x,y,phase,config,size})=>{
     const progress=(phase+t)%1;
     const wrap=v=>((v%100)+100)%100;
@@ -41,7 +41,7 @@ window.renderBeat=function(beat,meta) {
         el.append(dot); particles.push({el:dot,x:random()*100,y:random()*100,phase:random(),config:l.particles,size});
       }
     }
-    else if(l.kind==="image") { const img=document.createElement("img"); img.src=l.url; img.alt=""; if(l.role==="background") img.style.objectFit="cover"; el.append(img); }
+    else if(l.kind==="image") { const img=document.createElement("img"); img.src=l.url; img.alt=""; img.style.objectFit=l.fit??(l.role==="background"?"cover":"contain"); const focal=l.focal_point??[.5,.5];img.style.objectPosition=(focal[0]*100)+"% "+(focal[1]*100)+"%"; el.append(img); }
     else {const parsed=new DOMParser().parseFromString(l.svg,"image/svg+xml"); if(parsed.querySelector("parsererror"))throw Error("Invalid SVG"); const node=document.importNode(parsed.documentElement,true); if(node.localName!=="svg")throw Error("Expected SVG"); if(!node.namespaceURI)throw Error("SVG namespace required"); el.append(node);}
     camera.append(el); elements.push(el);
   }

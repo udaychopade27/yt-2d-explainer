@@ -491,11 +491,16 @@ def write_srt_subtitles(lines: List[Dict[str, Any]], srt_path: Path) -> Path:
     return srt_path
 
 
-def write_ass_captions(words: List[Dict[str, Any]], ass_path: Path, aspect: str) -> None:
+def write_ass_captions(words: List[Dict[str, Any]], ass_path: Path, aspect: str, *, flat=False) -> None:
     w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
     font_size = 64 if aspect == "9:16" else 52
     margin_v = 384 if aspect == "9:16" else 52
     max_words_per_chunk = 3 if aspect == "9:16" else 5
+
+    if flat:
+        font_size = 82 if aspect == "9:16" else 64
+        max_words_per_chunk = 2 if aspect == "9:16" else 4
+    outline = 6 if flat else 4
 
     # PrimaryColour = Electric Gold (#F2B23E -> BGR &H003EB2F2), SecondaryColour = White (#FFFFFF)
     header = f"""[Script Info]
@@ -506,7 +511,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Inter,{font_size},&H003EB2F2,&H00FFFFFF,&H000A0F1D,&H990A0F1D,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,{margin_v},1
+Style: Default,Inter,{font_size},&H003EB2F2,&H00FFFFFF,&H000A0F1D,&H990A0F1D,-1,0,0,0,100,100,0,0,1,{outline},0,2,60,60,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -740,7 +745,7 @@ def main() -> None:
                 subprocess.run(["ffmpeg","-v","error","-y","-i",str(wav_path),"-t",str(elapsed),"-c:a","pcm_s16le",str(audio)],check=True)
                 words=[word for word in words if word["line"]<selected]
             ass=Path(temp)/"captions.ass"
-            write_ass_captions(words,ass,args.aspect)
+            write_ass_captions(words,ass,args.aspect,flat=beats_data.get("visual_standard")=="flat_v2_1")
             render_animated_video(beats[:selected],durations[:selected],project_dir,audio,ass,pending,args.aspect,12,draft_scale=.5)
             name="DRAFT_opening.mp4" if args.opening_preview else "DRAFT_animatic.mp4"
             os.replace(pending,renders_dir/name)
@@ -788,7 +793,7 @@ def main() -> None:
             raise SystemExit("Missing data/words.json. Run words.py first (or pass --no-captions).")
         words = json.loads(words_path.read_text(encoding="utf-8"))
         ass_path = renders_dir / "captions.ass"
-        write_ass_captions(words, ass_path, args.aspect)
+        write_ass_captions(words, ass_path, args.aspect,flat=beats_data.get("visual_standard")=="flat_v2_1")
 
     aspect_slug = args.aspect.replace(":", "x")
     out_mp4 = Path(args.out).resolve() if args.out else (renders_dir / f"{slug}_{aspect_slug}.mp4")

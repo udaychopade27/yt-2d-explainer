@@ -81,3 +81,28 @@ class MediaSmoke(unittest.TestCase):
                     stream=next(s for s in probe(draft)["streams"] if s["codec_type"]=="video")
                     self.assertEqual((stream["width"],stream["height"]),(960,540) if aspect=="16:9" else (540,960))
                     self.assertEqual(stream["avg_frame_rate"],"12/1")
+
+    @unittest.skipUnless(os.getenv("RUN_RENDER_SMOKE")=="1","Explicit browser smoke only")
+    def test_flat_offline_rig_and_native_layout(self):
+        from test_flat_v2 import flat_beat
+        from render_2d import render_animated_video,render_preview_frames,write_ass_captions
+        from visual_quality import motion_report
+        from release_manifest import sha
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t); wav=p/"audio.wav"
+            with wave.open(str(wav),"wb") as w:
+                w.setparams((1,2,24000,0,"NONE","not compressed"));w.writeframes(b"\0\0"*12000)
+            for aspect in ("16:9","9:16"):
+                with self.subTest(aspect=aspect):
+                    beat=flat_beat(aspect);folder=p/aspect.replace(":","x")
+                    render_preview_frames([beat],p,folder,aspect,durations=[.5])
+                    report=motion_report([beat],folder)
+                    self.assertFalse(report["blocked"])
+                    self.assertNotEqual(sha(folder/"motion_000_0.png"),sha(folder/"motion_000_2.png"))
+                    first=sha(folder/"motion_000_1.png")
+                    render_preview_frames([beat],p,folder,aspect,durations=[.5])
+                    self.assertEqual(first,sha(folder/"motion_000_1.png"))
+                    ass=p/"captions.ass";write_ass_captions([{"line":0,"w":"Lever","s":0,"e":.4}],ass,aspect,flat=True)
+                    out=p/"flat.mp4"
+                    render_animated_video([beat],[.5],p,wav,ass,out,aspect,24)
+                    verify_video(out,aspect,24,.5)

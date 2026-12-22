@@ -21,7 +21,7 @@ def input_manifest(project, episode):
                   f"renders/beats_{aspect}/preview_manifest.json"})
 
     paths.update(b["image"] for b in episode["beats"] if b.get("image"))
-    from cinematic import asset_paths, TEMPLATE, ENGINE
+    from cinematic import asset_paths, TEMPLATE, ENGINE, RIG
     paths.update(asset_paths(episode["beats"]))
     if episode.get("render_profile")=="cinematic_v2":
         from visual_quality import frame_names
@@ -36,8 +36,8 @@ def input_manifest(project, episode):
     scripts=Path(__file__).resolve().parent
     renderer_hashes={name:sha(scripts/name) for name in ("render_2d.py","render_safety.py","media_validation.py","packaging.py")}
     if episode.get("render_profile")=="cinematic_v2":
-        renderer_hashes.update({name:sha(scripts/name) for name in ("cinematic.py","visual_quality.py","thumbnail_quality.py")})
-        renderer_hashes.update({"cinematic_template":sha(TEMPLATE),"animation_engine":sha(ENGINE)})
+        renderer_hashes.update({name:sha(scripts/name) for name in ("cinematic.py","visual_quality.py","thumbnail_quality.py","flat_quality.py","asset_library.py","svg_factory.py","flat_v2.py")})
+        renderer_hashes.update({"cinematic_template":sha(TEMPLATE),"animation_engine":sha(ENGINE),"character_rig":sha(RIG)})
     return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)},
             "renderer":renderer_hashes,"template":sha(scripts.parent/"templates/scene.html")}
 

@@ -123,6 +123,9 @@
         "legacy",
         "cinematic_v2"
       ]
+    },
+    "visual_standard": {
+      "const": "flat_v2_1"
     }
   },
   "allOf": [
@@ -223,6 +226,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "visual_standard"
+        ]
+      },
+      "then": {
+        "required": [
+          "render_profile"
+        ],
+        "properties": {
+          "render_profile": {
+            "const": "cinematic_v2"
           }
         }
       }

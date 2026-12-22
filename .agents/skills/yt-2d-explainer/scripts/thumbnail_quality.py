@@ -14,6 +14,18 @@ def audit_sources(variants, project):
         focal=v.get("focal_points",[[.5,.5]]*len(v["images"]))
         if not isinstance(focal,list) or len(focal)!=len(v["images"]) or any(not isinstance(p,list) or len(p)!=2 or any(type(x) not in (int,float) or not 0<=x<=1 for x in p) for p in focal):
             issues.append(f"Variant {i}: invalid focal_points")
+        if "protected_boxes" in v:
+            boxes=v["protected_boxes"]
+            if not isinstance(boxes,list) or len(boxes)!=len(v["images"]):
+                issues.append(f"Variant {i}: protected_boxes must match artwork count")
+            elif isinstance(focal,list) and len(focal)==len(boxes) and all(isinstance(p,list) and len(p)==2 and all(type(x) in (int,float) and 0<=x<=1 for x in p) for p in focal):
+                from flat_quality import crop_issues
+                for rel,box,point in zip(v["images"],boxes,focal):
+                    if not isinstance(box,list) or len(box)!=4 or any(type(x) not in (int,float) or not 0<=x<=1 for x in box) or box[2]<=0 or box[3]<=0 or box[0]+box[2]>1 or box[1]+box[3]>1:
+                        issues.append(f"Variant {i}: invalid protected box");continue
+                    with Image.open(asset_path(project,rel)) as src:
+                        layer={"box":[0,0,50 if v["layout"]=="split" else 100,100],"role":"background","focal_point":point,"protected_box":box}
+                        issues.extend(f"Variant {i}: {msg}" for msg in crop_issues(layer,src.size,"16:9"))
         if v.get("text_position","bottom") not in ("bottom","top"): issues.append(f"Variant {i}: unsupported text position")
     return issues
 
@@ -48,5 +60,5 @@ def compose(v,project,font_path):
         if draw.textlength(text,font=font)<=1180: break
     else: raise ValueError("Thumbnail copy too long for mobile")
     y=34 if top else 720-size-56
-    draw.text((640,y),text,font=font,anchor="ma",fill="#f2b23e",stroke_width=4,stroke_fill="#07111f")
+    draw.text((640,y),text,font=font,anchor="ma",fill="#f2b23e",stroke_width=6,stroke_fill="#07111f")
     return canvas

@@ -1,0 +1,57 @@
+"""Offline V2.1 scene materializer. Author assignments; no inference or paid calls."""
+import argparse, copy
+from pathlib import Path
+from episode_schema import load, validate, digest, save
+from asset_library import catalog, make_layer
+
+STANDARD="flat_v2_1"
+
+def scene_from_spec(spec,aspect):
+    spec=copy.deepcopy(spec); spec["style"]=STANDARD; spec["aspect"]=aspect
+    spec["layers"]=[make_layer(l,aspect) if "category" in l else l for l in spec["layers"]]
+    return spec
+
+def build(episode, assignments):
+    if assignments.get("episode_sha256")!=digest(episode): raise ValueError("Assignment source changed")
+    mapping=assignments["beats"]
+    if set(mapping)!={b["id"] for b in episode["beats"]}: raise ValueError("Exactly one scene assignment per beat")
+    out=copy.deepcopy(episode); out["render_profile"]="cinematic_v2"; out["visual_standard"]=STANDARD
+    for b in out["beats"]:
+        spec=copy.deepcopy(mapping[b["id"]])
+        b.pop("image",None); b.pop("svg_code",None)
+        b["visual_type"]="CINEMATIC"
+        b["scene"]=scene_from_spec(spec,episode["aspect"])
+    return validate(out)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--catalog",action="store_true"); p.add_argument("--episode",type=Path); p.add_argument("--assignments",type=Path); p.add_argument("--out",type=Path)
+    p.add_argument("--art-spec",type=Path,help="Render a standalone landscape thumbnail source from a scene spec")
+    p.add_argument("--project",type=Path,help="Root for local art references")
+    p.add_argument("--requests",type=Path,help="Read-only optional artwork request queue")
+    a=p.parse_args()
+    import json
+    if a.catalog:
+        print(json.dumps(catalog(),indent=2));return
+    if a.requests:
+        from asset_inventory import request_status
+        if not a.project: p.error("--project required")
+        print(json.dumps(request_status(load(a.requests),a.project),indent=2));return
+    if a.art_spec:
+        if not a.out or not a.project or a.out.suffix.lower()!=".png": p.error("Provide --project and a new PNG --out")
+        if a.out.exists(): p.error("Output already exists")
+        from render_2d import render_preview_frames
+        from tempfile import TemporaryDirectory
+        beat={"id":"art","visual_type":"CINEMATIC","scene":scene_from_spec(load(a.art_spec),"16:9")}
+        with TemporaryDirectory() as tmp:
+            result=render_preview_frames([beat],a.project.resolve(),Path(tmp),"16:9",durations=[1])[0]
+            a.out.parent.mkdir(parents=True,exist_ok=True)
+            with a.out.open("xb") as f: f.write(result.read_bytes())
+        print(a.out);return
+    if not all((a.episode,a.assignments,a.out)): p.error("Supply episode, assignments and a new output")
+    result=build(validate(load(a.episode)),load(a.assignments))
+    # Exclusive output: never overwrite canonical episode or approval records.
+    a.out.parent.mkdir(parents=True,exist_ok=True)
+    with a.out.open("x",encoding="utf-8") as f: json.dump(result,f,indent=2,ensure_ascii=False); f.write("\n")
+    print(a.out)
+if __name__=="__main__": main()

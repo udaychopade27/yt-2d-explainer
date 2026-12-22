@@ -54,6 +54,8 @@ def validate(data):
         raise ValueError("beats must be nonempty")
     profile = data.get("render_profile", "legacy")
     if profile not in ("legacy", "cinematic_v2"): raise ValueError("Unknown render profile")
+    standard=data.get("visual_standard")
+    if standard not in (None,"flat_v2_1") or (standard and profile!="cinematic_v2"): raise ValueError("Unknown/incompatible visual standard")
     ids = set()
     for beat in beats:
         if not isinstance(beat, dict):
@@ -67,6 +69,8 @@ def validate(data):
             from cinematic import validate_scene
             if beat.get("visual_type") != "CINEMATIC": raise ValueError("Cinematic profile requires cinematic beats")
             validate_scene(beat)
+            if standard and (beat["scene"].get("style")!=standard or beat["scene"].get("aspect")!=aspect): raise ValueError("Flat V2.1 scene must match episode aspect and style")
+            if not standard and beat["scene"].get("style")=="flat_v2_1": raise ValueError("Set visual_standard to flat_v2_1")
         elif beat.get("visual_type") not in ("ILLUSTRATION", "SVG_DIAGRAM"):
             raise ValueError("Unknown visual type")
         if profile == "legacy": required_text(beat, "image" if beat["visual_type"] == "ILLUSTRATION" else "svg_code")

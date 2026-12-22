@@ -163,6 +163,40 @@
                 "maximum": 100
               }
             }
+          },
+          "rig": {
+            "enum": [
+              "idle",
+              "walk",
+              "reach",
+              "react"
+            ]
+          },
+          "fit": {
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          },
+          "focal_point": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "protected_box": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
           }
         },
         "allOf": [
@@ -206,6 +240,15 @@
           }
         ]
       }
+    },
+    "style": {
+      "const": "flat_v2_1"
+    },
+    "aspect": {
+      "enum": [
+        "9:16",
+        "16:9"
+      ]
     }
   },
   "$defs": {
