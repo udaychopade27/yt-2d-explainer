@@ -122,3 +122,6 @@ Keep valid `assets/beat_XX.png` and `data/narration.wav` cached—only re-run th
 
 ## Growth V2 (opt-in feature branch)
 For a V2 episode, use the repository's docs/GROWTH_V2.md workflow and scripts/growth_v2.py. Treat static research and legacy scripts as unverified drafts. Never infer or invent analytics, claim approvals, expected CTR, or policy eligibility. V2 requires explicit human review and uses render_2d.py --v2. No automatic publishing.
+
+## Cinematic Growth V2 (recommended for new production; no paid API)
+For new episodes use `render_profile: cinematic_v2` in the canonical episode, not the legacy SVG/card workflow. Follow [Cinematic V2 workflow](../../../docs/CINEMATIC_V2.md) (repository root docs). Generate original artwork with already available tools or author meaningful object SVG; never purchase or call a paid provider automatically. Missing art blocks production. Keep backgrounds, subjects and relevant effects separately layered. Use native 9:16 or 16:9 framing, no dashboard counters, and no generic text cards. Approve motion samples and mobile thumbnails before final render; never fabricate review records. Legacy projects remain supported for comparison only. Keep projects and assets local.

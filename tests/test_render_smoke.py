@@ -38,3 +38,30 @@ class MediaSmoke(unittest.TestCase):
                     out=p/"test.mp4"
                     render_animated_video(beats,[.5],p,wav,ass,out,aspect,24)
                     verify_video(out,aspect,24,.5)
+
+    @unittest.skipUnless(os.getenv("RUN_RENDER_SMOKE")=="1","Explicit browser smoke only")
+    def test_cinematic_motion_both_aspects(self):
+        from test_cinematic import fixture, artwork
+        from render_2d import render_animated_video, render_preview_frames
+        from visual_quality import motion_report
+        from release_manifest import sha
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t); wav=p/"audio.wav"
+            with wave.open(str(wav),"wb") as w:
+                w.setparams((1,2,24000,0,"NONE","not compressed")); w.writeframes(b"\0\0"*12000)
+            beat=fixture()
+            artwork(p/"art.png",0)
+            beat["scene"]["layers"].insert(0,{"id":"background","role":"background","kind":"image","asset":"art.png","box":[0,0,100,100],"keyframes":[{"t":0},{"t":1}]})
+            for aspect in ("16:9","9:16"):
+                with self.subTest(aspect=aspect):
+                    folder=p/aspect.replace(":","x")
+                    render_preview_frames([beat],p,folder,aspect,durations=[.5])
+                    report=motion_report([beat],folder)
+                    self.assertFalse(report["blocked"])
+                    self.assertFalse(report["warnings"])
+                    first=sha(folder/"motion_000_1.png")
+                    render_preview_frames([beat],p,folder,aspect,durations=[.5])
+                    self.assertEqual(first,sha(folder/"motion_000_1.png"))
+                    out=p/"cinematic.mp4"
+                    render_animated_video([beat],[.5],p,wav,None,out,aspect,24)
+                    verify_video(out,aspect,24,.5)

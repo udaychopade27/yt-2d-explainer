@@ -31,6 +31,8 @@ def audit_compliance(episode, record, root):
     assets={a.get("path"):a for a in entries}
     if len(assets)!=len(entries): issues.append("Duplicate asset rights records")
     required={b["image"] for b in episode["beats"] if b.get("image")}
+    from cinematic import asset_paths
+    required.update(asset_paths(episode["beats"]))
     required.add("data/narration.wav")
     required.update(b["sfx"] for b in episode["beats"] if b.get("sfx"))
     if episode.get("ambient"): required.add(episode["ambient"])

@@ -12,6 +12,8 @@ def prepare(source,destination):
         raise ValueError("Choose a new sibling project outside the original")
     episode=validate(load(source/"growth_v2/episode.json"))
     paths={b["image"] for b in episode["beats"] if b.get("image")}
+    from cinematic import asset_paths
+    paths.update(asset_paths(episode["beats"]))
     paths.update(b["sfx"] for b in episode["beats"] if b.get("sfx"))
     if episode.get("ambient"): paths.add(episode["ambient"])
     for name in ("research.json","packaging.json","publish.json","history.json"):

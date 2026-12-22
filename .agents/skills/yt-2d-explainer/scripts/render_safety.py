@@ -61,6 +61,10 @@ def check_lines(beats, lines, duration):
 
 def preview_key(beats, root, aspect, template):
     hashes = {b["image"]:hashlib.sha256(asset_path(root,b["image"]).read_bytes()).hexdigest() for b in beats if b.get("image")}
+    from cinematic import asset_paths, template_for, ENGINE
+    template=template_for(beats,template)
+    for rel in asset_paths(beats): hashes[rel]=hashlib.sha256(asset_path(root,rel).read_bytes()).hexdigest()
+    if asset_paths(beats) or any(b.get("visual_type")=="CINEMATIC" for b in beats): hashes["animation_engine"]=hashlib.sha256(ENGINE.read_bytes()).hexdigest()
     hashes["template"]=hashlib.sha256(Path(template).read_bytes()).hexdigest()
     for rel in ("data/lines.json", "data/narration.wav", "data/words.json"):
         file = Path(root) / rel

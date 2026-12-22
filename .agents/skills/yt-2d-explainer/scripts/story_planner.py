@@ -29,6 +29,8 @@ def plan(topic, fmt, target_seconds, research, question, payoff_id):
     scenes.append({"role":"payoff","claim_ids":[payoff_id],"source_statement":payoff["statement"],
                    "caveats":payoff["caveats"],"visual_intent":"Connect the explanation back to the opening visual question"})
     scenes.append({"role":"cta","claim_ids":[],"intent":"Offer a relevant next lesson after providing value; optional"})
+    for scene in scenes:
+        scene["cinematic_brief"]={"subject":"Identify a recognizable physical object or character","environment":"Set the scene and preserve continuity","action":"Show the specific question or reviewed mechanism","camera":"Choose native aspect composition and visible motion","assets":"Use approved local assets or original object geometry; block missing art"}
     budget=round(target_seconds*2.2)
     words=sum(len(re.findall(r"\S+",c["statement"])) for c in claims)
     return {"status":"draft_outline","topic":topic,"format":fmt,"aspect":aspect,"target_seconds":target_seconds,

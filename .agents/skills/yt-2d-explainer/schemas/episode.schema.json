@@ -58,7 +58,8 @@
           "visual_type": {
             "enum": [
               "ILLUSTRATION",
-              "SVG_DIAGRAM"
+              "SVG_DIAGRAM",
+              "CINEMATIC"
             ]
           },
           "image": {
@@ -75,6 +76,9 @@
               "type": "string",
               "minLength": 1
             }
+          },
+          "scene": {
+            "$ref": "storyboard.schema.json"
           }
         },
         "allOf": [
@@ -92,13 +96,33 @@
               ]
             },
             "else": {
-              "required": [
-                "svg_code"
-              ]
+              "if": {
+                "properties": {
+                  "visual_type": {
+                    "const": "SVG_DIAGRAM"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "svg_code"
+                ]
+              },
+              "else": {
+                "required": [
+                  "scene"
+                ]
+              }
             }
           }
         ]
       }
+    },
+    "render_profile": {
+      "enum": [
+        "legacy",
+        "cinematic_v2"
+      ]
     }
   },
   "allOf": [
@@ -158,6 +182,47 @@
           "target_seconds": {
             "minimum": 720,
             "maximum": 1080
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "render_profile"
+        ],
+        "properties": {
+          "render_profile": {
+            "const": "cinematic_v2"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "beats": {
+            "items": {
+              "properties": {
+                "visual_type": {
+                  "const": "CINEMATIC"
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "beats": {
+            "items": {
+              "properties": {
+                "visual_type": {
+                  "enum": [
+                    "ILLUSTRATION",
+                    "SVG_DIAGRAM"
+                  ]
+                }
+              }
+            }
           }
         }
       }

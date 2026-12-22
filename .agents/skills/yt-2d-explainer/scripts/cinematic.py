@@ -1,0 +1,112 @@
+"""Opt-in, offline cinematic scene contract. No provider calls or generated approvals."""
+import math
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from episode_schema import required_text, digest
+from render_safety import asset_path, validate_svg
+
+PROFILE = "cinematic_v2"
+SHOTS = {"establishing", "closeup", "character", "cutaway", "comparison", "mechanism", "reveal"}
+TEMPLATE = Path(__file__).resolve().parents[1]/"templates"/"scene_cinematic.html"
+ENGINE = TEMPLATE.with_name("animation_engine.js")
+
+def number(v, lo, hi):
+    if type(v) not in (int,float) or not math.isfinite(v) or not lo <= v <= hi:
+        raise ValueError(f"Expected finite number in {lo}..{hi}")
+    return v
+
+def keyframes(frames):
+    if not isinstance(frames,list) or not 2 <= len(frames) <= 24:
+        raise ValueError("Require 2..24 animation keyframes")
+    last=-1
+    for f in frames:
+        if not isinstance(f,dict) or set(f)-{"t","x","y","scale","rotation","opacity"}:
+            raise ValueError("Unknown keyframe property")
+        t=number(f.get("t"),0,1)
+        if t<=last: raise ValueError("Keyframes must be strictly ordered")
+        last=t
+        for k,lo,hi,default in (("x",-100,100,0),("y",-100,100,0),("scale",.1,5,1),("rotation",-360,360,0),("opacity",0,1,1)):
+            number(f.get(k,default),lo,hi)
+    if frames[0]["t"]!=0 or frames[-1]["t"]!=1:
+        raise ValueError("Keyframes must span 0..1")
+
+def svg_subject(svg):
+    validate_svg(svg)
+    root=ET.fromstring(svg)
+    # Deliberately conservative heuristic: rectangles, circles and text alone
+    # aren't enough evidence of a physical subject. Human review is still needed.
+    shapes=[e for e in root.iter() if e.tag.split("}")[-1] in ("path","polygon","polyline","ellipse")]
+    if root.tag != "{http://www.w3.org/2000/svg}svg" or not root.get("viewBox") or len(shapes)<2:
+        raise ValueError("Object SVG requires viewBox and at least two object geometry elements")
+
+def validate_scene(beat, root=None):
+    scene=beat.get("scene")
+    if not isinstance(scene,dict): raise ValueError("Cinematic scene required")
+    for k in ("subject","environment","action","visual_intent","continuity","transition"):
+        required_text(scene,k)
+    if scene.get("shot") not in SHOTS: raise ValueError("Unknown shot")
+    if scene["transition"] not in ("cut","fade"): raise ValueError("Unsupported transition")
+    layers=scene.get("layers")
+    if not isinstance(layers,list) or not 1<=len(layers)<=12: raise ValueError("Require 1..12 layers")
+    ids=set(); subjects=0
+    for layer in layers:
+        if not isinstance(layer,dict): raise ValueError("Invalid layer")
+        lid=required_text(layer,"id")
+        if lid in ids: raise ValueError("Duplicate layer")
+        ids.add(lid)
+        role=layer.get("role")
+        if role not in ("background","subject","foreground","effect"): raise ValueError("Invalid layer role")
+        box=layer.get("box")
+        if not isinstance(box,list) or len(box)!=4: raise ValueError("Require normalized layer box")
+        x,y,w,h=box
+        number(x,0,100); number(y,0,100); number(w,1,100); number(h,1,100)
+        if x+w>100 or y+h>100: raise ValueError("Layer box outside stage")
+        if role=="subject":
+            subjects+=1
+            if w*h<500: raise ValueError("Subject too small for cinematic scene")
+        kind=layer.get("kind")
+        if kind=="image":
+            path=required_text(layer,"asset")
+            if Path(path).is_absolute() or "\\" in path or ":" in path or ".." in Path(path).parts or Path(path).suffix.lower() not in (".png",".jpg",".jpeg",".webp"):
+                raise ValueError("Use project-local raster artwork")
+            if root is not None:
+                from PIL import Image, ImageStat
+                with Image.open(asset_path(root,path)) as im:
+                    if min(im.size)<64: raise ValueError("Asset too small")
+                    sample=im.convert("RGBA").resize((64,64))
+                    if sample.getchannel("A").getextrema()[1]==0 or max(ImageStat.Stat(sample.convert("RGB")).stddev)<3:
+                        raise ValueError("Blank or low-detail asset")
+        elif kind=="svg":
+            svg_subject(required_text(layer,"svg"))
+        else: raise ValueError("Unsupported layer kind")
+        keyframes(layer.get("keyframes"))
+    if not subjects: raise ValueError("Require visible physical subject")
+    keyframes(scene.get("camera"))
+    label=scene.get("label","")
+    if not isinstance(label,str) or len(label.split())>5 or len(label)>48: raise ValueError("Keep optional label concise")
+    return scene
+
+def asset_paths(beats):
+    return {l["asset"] for b in beats if b.get("visual_type")=="CINEMATIC" for l in b["scene"]["layers"] if l["kind"]=="image"}
+
+def template_for(beats, legacy):
+    types={b.get("visual_type")=="CINEMATIC" for b in beats}
+    if len(types)>1: raise ValueError("Do not mix legacy and cinematic beats")
+    return TEMPLATE if True in types else legacy
+
+def payload(beat, root):
+    if beat.get("visual_type")!="CINEMATIC": return beat
+    validate_scene(beat,root)
+    scene=beat["scene"]
+    return {**beat,"scene":{**scene,"layers":[{**l,**({"url":asset_path(root,l["asset"]).as_uri()} if l["kind"]=="image" else {})} for l in scene["layers"]]}}
+
+def storyboard(episode):
+    """Draft a shot brief from existing narration; actual artwork/actions are authored."""
+    return {"status":"needs_editor_and_assets","episode_sha256":digest(episode),"aspect":episode["aspect"],
+            "beats":[{"id":b["id"],"narration":b["text"],"claim_ids":b["claim_ids"],
+                      "shot_suggestion":"establishing" if i==0 else "reveal" if b.get("role")=="payoff" else "mechanism",
+                      "required_fields":["subject","environment","action","visual_intent","continuity","transition","layers","camera"],
+                      "asset_instruction":"Create or reuse approved aspect-specific artwork; no text-card fallback.",
+                      "shot_brief":{"environment":"Author concrete location and lighting","subject":"Author recognizable physical subject","action":"Show the narrated event or mechanism","composition":"Specify native aspect, focal point and caption-safe region","continuity":"Reference approved character/environment assets","motion":"Specify layered positions and keyframes at narration-relative times"},
+                      "budget":{"paid_generation_allowed":False,"fallback":"approved local art or original object SVG, otherwise blocked"}}
+                     for i,b in enumerate(episode["beats"])]}

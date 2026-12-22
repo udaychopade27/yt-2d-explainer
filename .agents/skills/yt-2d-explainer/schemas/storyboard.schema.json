@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["subject","environment","action","visual_intent","continuity","shot","transition","layers","camera"],
+  "properties": {
+    "subject": {"type":"string","minLength":1},
+    "environment": {"type":"string","minLength":1},
+    "action": {"type":"string","minLength":1},
+    "visual_intent": {"type":"string","minLength":1},
+    "continuity": {"type":"string","minLength":1},
+    "shot": {"enum":["establishing","closeup","character","cutaway","comparison","mechanism","reveal"]},
+    "transition": {"enum":["cut","fade"]},
+    "label": {"type":"string","maxLength":48},
+    "camera": {"$ref":"#/$defs/keyframes"},
+    "layers": {"type":"array","minItems":1,"maxItems":12,"items":{"type":"object","required":["id","kind","role","box","keyframes"],"properties":{
+      "id":{"type":"string","minLength":1},"kind":{"enum":["image","svg"]},"role":{"enum":["background","subject","foreground","effect"]},
+      "box":{"type":"array","minItems":4,"maxItems":4,"items":{"type":"number","minimum":0,"maximum":100}},
+      "asset":{"type":"string","minLength":1},"svg":{"type":"string","minLength":1},"keyframes":{"$ref":"#/$defs/keyframes"}
+    },"allOf":[{"if":{"properties":{"kind":{"const":"image"}}},"then":{"required":["asset"]},"else":{"required":["svg"]}}]}}
+  },
+  "$defs":{"keyframes":{"type":"array","minItems":2,"maxItems":24,"items":{"type":"object","required":["t"],"additionalProperties":false,"properties":{"t":{"type":"number","minimum":0,"maximum":1},"x":{"type":"number","minimum":-100,"maximum":100},"y":{"type":"number","minimum":-100,"maximum":100},"scale":{"type":"number","minimum":0.1,"maximum":5},"rotation":{"type":"number","minimum":-360,"maximum":360},"opacity":{"type":"number","minimum":0,"maximum":1}}}}}
+}

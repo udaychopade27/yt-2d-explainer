@@ -40,7 +40,7 @@ def audit(project, episode):
         return []
     def packaging():
         variants = load(base/"packaging.json")
-        return audit_variants(variants) or audit_exports(variants,project)
+        return audit_variants(variants) or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2")
     def media():
         duration,_=audio_inputs(episode,project)
         from publish_kit import chapters
@@ -58,6 +58,9 @@ def audit(project, episode):
         "preview": check("preview",preview),
         "compliance": check("compliance",lambda: audit_compliance(episode,load(base/"compliance.json"),project)),
     }
+    if episode.get("render_profile")=="cinematic_v2":
+        from visual_quality import audit_visual
+        results["visual"]=check("visual",lambda: audit_visual(episode,project,preview_key(episode["beats"],project,episode["aspect"],TEMPLATE_HTML)))
     return {"status":"blocked" if any(results.values()) else "editorial_checks_passed",
             "episode_sha256":digest(episode),"gates":results,
             "note":"No upload; final video playback and policy review remain manual."}
@@ -81,6 +84,8 @@ def main():
     parser.add_argument("--language")
     parser.add_argument("--limit",type=int,default=25)
     parser.add_argument("--scene-retention",type=Path,help="Normalized measured retention JSON")
+    parser.add_argument("--asset-inventory",action="store_true",help="Read-only cinematic asset inventory")
+    parser.add_argument("--storyboard",action="store_true",help="Plan cinematic shots from canonical episode; no assets purchased")
     parser.add_argument("--outline",action="store_true")
     parser.add_argument("--draft-script",action="store_true")
     parser.add_argument("--next-lesson")
@@ -147,7 +152,7 @@ def main():
                 if issues: raise SystemExit(1)
                 return
             if not args.font: raise ValueError("--font required")
-            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font)]))
+            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2")]))
             return
         if args.topics:
             from topic_discovery import rank
@@ -164,6 +169,16 @@ def main():
                 save(target, data)
         else:
             data = validate(load(target))
+        if args.asset_inventory:
+            from asset_inventory import inventory
+            print(json.dumps(inventory(data,args.project),indent=2))
+            return
+        if args.storyboard:
+            from cinematic import storyboard
+            result=storyboard(data)
+            if not args.dry_run: save(args.project/"growth_v2/visual_storyboard.json",result)
+            print(json.dumps(result,indent=2))
+            return
         if args.bind_publication:
             from publication import bind
             editorial=audit(args.project,data)

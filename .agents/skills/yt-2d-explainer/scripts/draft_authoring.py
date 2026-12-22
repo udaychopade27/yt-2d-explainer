@@ -60,9 +60,9 @@ def materialize(draft_data, research, assignments):
         a=mapping[b["id"]]
         text=required_text(a,"text")
         visual=required_text(a,"visual_type")
-        if visual not in ("SVG_DIAGRAM","ILLUSTRATION"): raise ValueError("Unsupported visual type")
-        key="svg_code" if visual=="SVG_DIAGRAM" else "image"
-        payload=required_text(a,key)
+        if visual not in ("SVG_DIAGRAM","ILLUSTRATION","CINEMATIC"): raise ValueError("Unsupported visual type")
+        key="scene" if visual=="CINEMATIC" else "svg_code" if visual=="SVG_DIAGRAM" else "image"
+        payload=a.get("scene") if visual=="CINEMATIC" else required_text(a,key)
         if key=="svg_code":
             from render_safety import validate_svg
             validate_svg(payload)
@@ -71,6 +71,7 @@ def materialize(draft_data, research, assignments):
         beats.append(out)
     episode=validate({"schema_version":2,"topic":draft_data["topic"],"format":draft_data["format"],"aspect":draft_data["aspect"],
                       "target_seconds":draft_data["target_seconds"],"beats":beats,
+                      **({"render_profile":"cinematic_v2"} if any(b["visual_type"]=="CINEMATIC" for b in beats) else {}),
                       "open_loops":assignments.get("open_loops",draft_data["open_loops"]),
                       "draft_sha256":digest(draft_data),"authoring_status":"draft_requires_review"})
     from retention_v2 import audit_retention

@@ -1,0 +1,52 @@
+"""Offline thumbnail quality and composition; no inferred CTR."""
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+from render_safety import asset_path
+from visual_quality import pixels, detail, distance
+
+def audit_sources(variants, project):
+    issues=[]; seen=[]
+    for i,v in enumerate(variants,1):
+        for rel in v["images"]:
+            image=pixels(asset_path(project,rel))
+            if detail(image)<5: issues.append(f"Variant {i}: blank/low-detail source")
+            if any(distance(image,old)<.035 for old in seen): issues.append(f"Variant {i}: reused or near-identical source art")
+            seen.append(image)
+        focal=v.get("focal_points",[[.5,.5]]*len(v["images"]))
+        if not isinstance(focal,list) or len(focal)!=len(v["images"]) or any(not isinstance(p,list) or len(p)!=2 or any(type(x) not in (int,float) or not 0<=x<=1 for x in p) for p in focal):
+            issues.append(f"Variant {i}: invalid focal_points")
+        if v.get("text_position","bottom") not in ("bottom","top"): issues.append(f"Variant {i}: unsupported text position")
+    return issues
+
+def audit_outputs(paths):
+    images=[]; issues=[]
+    for p in paths:
+        im=pixels(p)
+        if detail(im)<8: issues.append(f"{p.name}: low-detail composition")
+        if any(distance(im,old)<.035 for old in images): issues.append(f"{p.name}: near-identical output")
+        images.append(im)
+    return issues
+
+def compose(v,project,font_path):
+    """Full-bleed focal point crop, optional real split, adaptive lower/upper gradient."""
+    canvas=Image.new("RGB",(1280,720))
+    split=v["layout"]=="split"
+    for i,(rel,focus) in enumerate(zip(v["images"],v.get("focal_points",[[.5,.5]]*len(v["images"])))):
+        with Image.open(asset_path(project,rel)) as src:
+            piece=ImageOps.fit(src.convert("RGB"),(640 if split else 1280,720),centering=tuple(focus))
+            canvas.paste(piece,(640*i if split else 0,0))
+    overlay=Image.new("RGBA",canvas.size); draw=ImageDraw.Draw(overlay)
+    top=v.get("text_position","bottom")=="top"
+    for y in range(240):
+        alpha=round(185*(1-y/240))
+        yy=y if top else 719-y
+        draw.line((0,yy,1279,yy),fill=(0,0,0,alpha))
+    canvas=Image.alpha_composite(canvas.convert("RGBA"),overlay).convert("RGB")
+    draw=ImageDraw.Draw(canvas)
+    text=v["thumbnail_text"]
+    for size in range(108,55,-2):
+        font=ImageFont.truetype(str(font_path),size)
+        if draw.textlength(text,font=font)<=1180: break
+    else: raise ValueError("Thumbnail copy too long for mobile")
+    y=34 if top else 720-size-56
+    draw.text((640,y),text,font=font,anchor="ma",fill="#f2b23e",stroke_width=4,stroke_fill="#07111f")
+    return canvas

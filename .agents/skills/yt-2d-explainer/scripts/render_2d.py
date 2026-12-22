@@ -32,6 +32,7 @@ from typing import Any, Dict, List
 
 from render_safety import asset_path, validate_svg, frame_counts, check_lines, preview_key
 from episode_schema import load, save
+from cinematic import template_for, payload, validate_scene
 
 VALID_VISUAL_TYPES = {"ILLUSTRATION", "SVG_DIAGRAM"}
 
@@ -60,6 +61,10 @@ def validate_beats(data: Dict[str, Any], project_dir: Path, require_assets: bool
     errors: List[str] = []
     for idx, beat in enumerate(beats):
         vtype = beat.get("visual_type")
+        if vtype=="CINEMATIC" and data.get("render_profile")=="cinematic_v2":
+            try: validate_scene(beat,project_dir if require_assets else None)
+            except (ValueError,OSError) as exc: errors.append(f"Beat {idx}: {exc}")
+            continue
         if vtype not in VALID_VISUAL_TYPES:
             errors.append(
                 f"Beat {idx}: 'visual_type' must be 'ILLUSTRATION' or 'SVG_DIAGRAM' (text-only slides are banned)."
@@ -157,7 +162,7 @@ def render_preview_frames(
     width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
     out_dir.mkdir(parents=True, exist_ok=True)
     frame_paths: List[Path] = [out_dir / f"beat_{i:02d}.png" for i in range(len(beats))]
-    template_url = TEMPLATE_HTML.resolve().as_uri()
+    template_url = template_for(beats,TEMPLATE_HTML).resolve().as_uri()
 
     indices = [only_beat] if only_beat is not None else list(range(len(beats)))
     if only_beat is not None and not (0 <= only_beat < len(beats)):
@@ -175,7 +180,7 @@ def render_preview_frames(
             page.evaluate(
                 "([beat, meta]) => window.renderBeat(beat, meta)",
                 [
-                    beat,
+                    payload(beat,project_dir),
                     {
                         "aspect": aspect,
                         "index": idx + 1,
@@ -190,6 +195,10 @@ def render_preview_frames(
             page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
             frame_path = frame_paths[idx]
             page.screenshot(path=str(frame_path))
+            if beat.get("visual_type")=="CINEMATIC":
+                for j,progress in enumerate((.15,.5,.9)):
+                    page.evaluate("(p) => window.setProgress(p)",progress)
+                    page.screenshot(path=str(out_dir/f"motion_{idx:03d}_{j}.png"))
             print(f"[preview] {frame_path.name} ({beat['visual_type']})")
 
         browser.close()
@@ -535,11 +544,13 @@ def render_animated_video(
     out_mp4: Path,
     aspect: str,
     fps: int,
+    draft_scale: float = 1,
 ) -> None:
     from playwright.sync_api import sync_playwright
 
     width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
-    template_url = TEMPLATE_HTML.resolve().as_uri()
+    width,height=int(width*draft_scale),int(height*draft_scale)
+    template_url = template_for(beats,TEMPLATE_HTML).resolve().as_uri()
 
     cmd = [
         "ffmpeg",
@@ -593,7 +604,7 @@ def render_animated_video(
                 page.evaluate(
                     "([beat, meta]) => window.renderBeat(beat, meta)",
                     [
-                        beat,
+                        payload(beat,project_dir),
                         {
                             "aspect": aspect,
                             "index": idx + 1,
@@ -641,6 +652,7 @@ def main() -> None:
     ap.add_argument("--thumbnail", action="store_true", help="Only generate renders/thumbnail_16x9.png and exit")
     ap.add_argument("--sync-script", action="store_true", help="Only generate script.json from beats.json and exit")
     ap.add_argument("--no-captions", action="store_true", help="Skip burning captions into final MP4")
+    ap.add_argument("--animatic", action="store_true", help="Cinematic unapproved low-resolution narration preview (not for publication)")
     ap.add_argument("--out", help="Optional output MP4 path")
     args = ap.parse_args()
 
@@ -650,6 +662,9 @@ def main() -> None:
         raise SystemExit(f"Missing {beats_path}")
 
     beats_data = json.loads(beats_path.read_text(encoding="utf-8"))
+    cinematic = args.v2 and beats_data.get("render_profile")=="cinematic_v2"
+    if args.animatic and (not cinematic or args.preview_only or args.sync_script or args.beat is not None or args.thumbnail or args.publish_notes or args.out):
+        raise SystemExit("--animatic requires cinematic V2 only; fixed draft output")
     if args.v2:
         if args.no_captions or args.fps != 24:
             raise SystemExit("V2 requires captions and 24 FPS")
@@ -658,7 +673,7 @@ def main() -> None:
         if args.aspect and args.aspect != beats_data["aspect"]:
             raise SystemExit("Aspect does not match V2 episode")
         args.aspect = beats_data["aspect"]
-        if not (args.preview_only or args.beat is not None or args.sync_script or args.thumbnail or args.publish_notes):
+        if not (args.preview_only or args.beat is not None or args.sync_script or args.thumbnail or args.publish_notes or args.animatic):
             from growth_v2 import audit
             result = audit(project_dir, beats_data)
             if result["status"] == "blocked":
@@ -705,6 +720,15 @@ def main() -> None:
     durations = compute_beat_durations(lines, total_duration)
 
     renders_dir = project_dir / "renders"
+    if args.animatic:
+        renders_dir.mkdir(parents=True,exist_ok=True)
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=renders_dir) as temp:
+            pending=Path(temp)/"animatic.mp4"
+            render_animated_video(beats,durations,project_dir,wav_path,None,pending,args.aspect,12,draft_scale=.5)
+            os.replace(pending,renders_dir/"DRAFT_animatic.mp4")
+        print("Unapproved draft only: renders/DRAFT_animatic.mp4")
+        return
     beats_dir = renders_dir / ("beats_" + args.aspect.replace(":", "x"))
     key = preview_key(beats, project_dir, args.aspect, TEMPLATE_HTML)
     manifest = beats_dir / "preview_manifest.json"
@@ -716,6 +740,11 @@ def main() -> None:
         build_contact_sheet(frame_paths, grid_path, args.aspect)
         import hashlib
         save(manifest, {"key": key, "grid_sha256": hashlib.sha256(grid_path.read_bytes()).hexdigest()})
+        if cinematic:
+            from visual_quality import write_motion, frame_names
+            report=write_motion(beats,beats_dir,key)
+            build_contact_sheet([beats_dir/n for n in frame_names(len(beats))],renders_dir/f"motion_grid_{args.aspect.replace(':','x')}.png",args.aspect)
+            print(json.dumps(report,indent=2))
         import shutil
         shutil.copyfile(grid_path, renders_dir / "preview_grid.png")
 

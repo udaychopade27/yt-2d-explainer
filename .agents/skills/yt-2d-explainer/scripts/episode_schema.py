@@ -52,6 +52,8 @@ def validate(data):
     beats = data.get("beats")
     if not isinstance(beats, list) or not beats:
         raise ValueError("beats must be nonempty")
+    profile = data.get("render_profile", "legacy")
+    if profile not in ("legacy", "cinematic_v2"): raise ValueError("Unknown render profile")
     ids = set()
     for beat in beats:
         if not isinstance(beat, dict):
@@ -61,9 +63,13 @@ def validate(data):
             raise ValueError("Duplicate beat id")
         ids.add(bid)
         required_text(beat, "text")
-        if beat.get("visual_type") not in ("ILLUSTRATION", "SVG_DIAGRAM"):
+        if profile == "cinematic_v2":
+            from cinematic import validate_scene
+            if beat.get("visual_type") != "CINEMATIC": raise ValueError("Cinematic profile requires cinematic beats")
+            validate_scene(beat)
+        elif beat.get("visual_type") not in ("ILLUSTRATION", "SVG_DIAGRAM"):
             raise ValueError("Unknown visual type")
-        required_text(beat, "image" if beat["visual_type"] == "ILLUSTRATION" else "svg_code")
+        if profile == "legacy": required_text(beat, "image" if beat["visual_type"] == "ILLUSTRATION" else "svg_code")
         refs = beat.get("claim_ids")
         if not isinstance(refs, list) or any(not isinstance(x, str) or not x for x in refs):
             raise ValueError("claim_ids must be a list of IDs")
