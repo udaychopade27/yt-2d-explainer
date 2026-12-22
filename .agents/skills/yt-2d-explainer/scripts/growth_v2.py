@@ -82,6 +82,10 @@ def main():
     parser.add_argument("--limit",type=int,default=25)
     parser.add_argument("--scene-retention",type=Path,help="Normalized measured retention JSON")
     parser.add_argument("--outline",action="store_true")
+    parser.add_argument("--draft-script",action="store_true")
+    parser.add_argument("--next-lesson")
+    parser.add_argument("--materialize-draft",type=Path,help="Editor assignments JSON; writes new episode only")
+    parser.add_argument("--channel-report",type=Path,help="Manually exported per-video analytics JSON")
     parser.add_argument("--prepare-isolated",type=Path,help="Copy inputs into a new sibling project without approvals or outputs")
     parser.add_argument("--question")
     parser.add_argument("--payoff-claim")
@@ -89,6 +93,27 @@ def main():
     args = parser.parse_args()
     target = args.project / "growth_v2" / "episode.json"
     try:
+        if args.channel_report:
+            from channel_report import summarize
+            print(json.dumps(summarize(load(args.channel_report)),indent=2))
+            return
+        if args.draft_script:
+            from draft_authoring import draft
+            result=draft(load(args.project/"growth_v2/research.json"),args.format,args.seconds,args.question,args.payoff_claim,next_lesson=args.next_lesson)
+            if not args.dry_run:
+                path=args.project/"growth_v2/script_draft.json"
+                if path.exists(): raise ValueError("Draft already exists; archive it before regenerating")
+                save(path,result)
+            print(json.dumps(result,indent=2))
+            return
+        if args.materialize_draft:
+            from draft_authoring import materialize
+            result=materialize(load(args.project/"growth_v2/script_draft.json"),load(args.project/"growth_v2/research.json"),load(args.materialize_draft))
+            if not args.dry_run:
+                if target.exists(): raise ValueError("Canonical episode already exists; use isolated project")
+                save(target,result)
+            print(json.dumps(result,indent=2))
+            return
         if args.prepare_isolated:
             if args.dry_run: raise ValueError("Isolation creates a new directory; omit --dry-run explicitly")
             from project_isolation import prepare
