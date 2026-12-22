@@ -797,6 +797,8 @@ def generate_dossier_for_topic(topic: str) -> Tuple[Dict[str, Any], Dict[str, An
     now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
     if repo:
+        import copy
+        repo = copy.deepcopy(repo)
         # Build validated dossier from verified scientific repository
         dossier = {
             "topic": repo["topic"],
@@ -840,111 +842,16 @@ def generate_dossier_for_topic(topic: str) -> Tuple[Dict[str, Any], Dict[str, An
         }
 
     else:
-        # Synthesize generalized research dossier based on empirical physics
-        dossier = {
-            "topic": topic,
-            "primary_threat_type": "environmental",
-            "threat_summary": f"High-risk physical scenario involving extreme forces: {topic}. Panic instinct triggers mechanical trauma; physics-aligned counter-measure distributes stress safely.",
-            "physiological_mechanisms": [
-                {
-                    "mechanism": "Acute Sympathetic Hyperarousal (Freeze/Panic Reflex)",
-                    "time_to_onset": "0 to 3 seconds",
-                    "impact": "Tachycardia, tunnel vision, involuntary motor twitching.",
-                    "reversibility": "Can be overcome through deliberate cognitive grounding."
-                }
-            ],
-            "environmental_parameters": {
-                "dynamic_stress_multiplier": 3.5
-            },
-            "safe_actions": [
-                {
-                    "action": "Execute biomechanically verified counter-measure to distribute dynamic load",
-                    "scientific_rationale": "Distributing load across larger surface area reduces point stress below material fracture thresholds.",
-                    "timing_window": "Immediate window upon threat manifestation",
-                    "conditions": ["Standard environmental geometry"]
-                }
-            ],
-            "fatal_actions": [
-                {
-                    "action": "Following instinctive muscular fight-or-flight spasm",
-                    "fatal_consequence": "Amplifies point shear stress and accelerates kinetic trauma.",
-                    "panic_trigger": "Amygdala high-threat response",
-                    "biomechanical_failure": "Exceeds human structural shear limits"
-                }
-            ],
-            "conditional_branches": [
-                {
-                    "initial_condition": "Initial manifestation of structural or environmental danger",
-                    "optimal_action": "Remain grounded, protect critical anatomical regions (head/airway/spine), apply counter-measure",
-                    "fatal_instinct": "Frantic unstructured movement directly into vector of force",
-                    "critical_threshold": "Immediate 3-second window"
-                }
-            ],
-            "common_misconceptions": [
-                {
-                    "myth": "Speed and aggressive physical resistance always guarantee escape",
-                    "reality": "Fighting fluid or structural forces exponentially increases drag and material failure.",
-                    "danger_level": "HIGH"
-                }
-            ],
-            "source_hierarchy": [
-                {
-                    "name": "Empirical Biomechanics & Trauma Physics Literature",
-                    "tier": 1,
-                    "citation": "Biomechanics of Human Trauma and Shock Absorption. Journal of Trauma. 2021."
-                },
-                {
-                    "name": "National Emergency Management Standards",
-                    "tier": 2,
-                    "citation": "FEMA / Emergency Preparedness Technical Directive."
-                }
-            ],
-            "created_at": now_iso
-        }
+        dossier = {"topic": topic, "primary_threat_type": "unknown",
+                   "threat_summary": "Research required", "physiological_mechanisms": [],
+                   "safe_actions": [], "fatal_actions": [], "conditional_branches": [],
+                   "source_hierarchy": [], "created_at": now_iso}
+        claims_data = {"topic": topic, "claims": []}
+        matrix = {"topic": topic, "decisions": []}
 
-        claims_data = {
-            "topic": topic,
-            "claims": [
-                {
-                    "claim_id": "CLAIM_GEN_001",
-                    "statement": f"In {topic}, counter-intuitive load distribution reduces peak trauma forces significantly below structural limits.",
-                    "category": "biomechanical",
-                    "source_tier": 1,
-                    "citation": "Empirical Biomechanics of Shock Absorption (2021).",
-                    "confidence": "VERIFIED",
-                    "safety_critical": True
-                },
-                {
-                    "claim_id": "CLAIM_GEN_002",
-                    "statement": "Panic-induced thrashing increases kinetic friction and accelerates respiratory exhaustion.",
-                    "category": "physiological",
-                    "source_tier": 1,
-                    "citation": "Sympathetic Hyperarousal and Neuromuscular Fatigue in Critical Incidents (2020).",
-                    "confidence": "VERIFIED",
-                    "safety_critical": True
-                }
-            ]
-        }
-
-        matrix = {
-            "topic": topic,
-            "decisions": [
-                {
-                    "scenario_phase": "initial_threat",
-                    "environmental_state": "Immediate emergency onset",
-                    "correct_action": {
-                        "action": "Protect airway and distribute load evenly across structure",
-                        "scientific_rationale": "Preserves critical anatomy and mitigates kinetic spike."
-                    },
-                    "fatal_action": {
-                        "action": "Thrash or attempt vertical escape without leverage",
-                        "fatal_consequence": "Acute point failure and accelerated exhaustion."
-                    },
-                    "confidence": "VERIFIED",
-                    "boundary_conditions": ["General high-hazard conditions"]
-                }
-            ]
-        }
+    dossier["research_status"] = "draft_unverified"
+    for item in claims_data["claims"] + matrix["decisions"]:
+        item["confidence"] = "UNVERIFIED"
 
     return dossier, claims_data, matrix
 
@@ -978,18 +885,12 @@ def save_research_artifacts(target_dir: Path, topic: str) -> Dict[str, Path]:
         "pillar": "Pillar 1: Survival Psychology & Human Limits" if dossier["primary_threat_type"] == "biomechanical" else "Pillar 3: Science & Extreme Physics",
         "target_format": "short",
         "threat_summary": dossier["threat_summary"],
-        "opportunity_score": 94.2,
-        "breakout_ratio": 11.8,
-        "velocity_vpd": 45000,
-        "core_dilemma": {
-            "situation": dossier["threat_summary"],
-            "choice_a": dossier["safe_actions"][0]["action"],
-            "choice_b": dossier["fatal_actions"][0]["action"],
-            "winning_choice": "A",
-            "counter_intuitive_reason": dossier["safe_actions"][0]["scientific_rationale"]
-        },
+        "opportunity_score": None,
+        "breakout_ratio": None,
+        "velocity_vpd": None,
+        "core_dilemma": None,
         "sources": dossier["source_hierarchy"],
-        "research_status": "approved"
+        "research_status": "draft_unverified"
     }
 
     with open(brief_file, "w", encoding="utf-8") as f:
@@ -1000,7 +901,7 @@ def save_research_artifacts(target_dir: Path, topic: str) -> Dict[str, Path]:
 
 **Threat Type:** {dossier['primary_threat_type'].upper()}  
 **Generated:** {dossier['created_at']}  
-**Status:** 100% EMPIRICALLY VERIFIED  
+**Status:** DRAFT — NOT VERIFIED; DO NOT PUBLISH  
 
 ---
 
@@ -1014,11 +915,11 @@ def save_research_artifacts(target_dir: Path, topic: str) -> Dict[str, Path]:
     for mech in dossier["physiological_mechanisms"]:
         report_md += f"- **{mech['mechanism']}** (Onset: {mech['time_to_onset']}): {mech['impact']} *[{mech.get('reversibility', '')}]*\n"
 
-    report_md += "\n---\n\n## 3. Verified Safe Survival Actions\n"
+    report_md += "\n---\n\n## 3. Unverified candidate actions\n"
     for safe in dossier["safe_actions"]:
         report_md += f"- **Action:** {safe['action']}\n  - *Rationale:* {safe['scientific_rationale']}\n  - *Window:* {safe.get('timing_window', 'N/A')}\n"
 
-    report_md += "\n---\n\n## 4. Fatal Panic Actions (Instinctive Errors)\n"
+    report_md += "\n---\n\n## 4. Unverified hazard hypotheses\n"
     for fatal in dossier["fatal_actions"]:
         report_md += f"- **Fatal Action:** {fatal['action']}\n  - *Failure:* {fatal['fatal_consequence']}\n  - *Panic Cause:* {fatal.get('panic_trigger', 'N/A')}\n"
 
