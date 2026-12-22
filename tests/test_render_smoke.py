@@ -50,6 +50,12 @@ class MediaSmoke(unittest.TestCase):
             with wave.open(str(wav),"wb") as w:
                 w.setparams((1,2,24000,0,"NONE","not compressed")); w.writeframes(b"\0\0"*12000)
             beat=fixture()
+            # Deliberately large independently moving subject so the pixel
+            # motion heuristic can distinguish it on both aspect ratios.
+            subject=beat["scene"]["layers"][0]
+            subject["svg"]='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path fill="#f2b23e" d="M5 25 L95 25 L95 70 L5 70Z"/><polygon fill="#38bdf8" points="35,98 50,65 65,98"/></svg>'
+            subject["box"]=[15,15,70,70]
+            subject["keyframes"]=[{"t":0,"x":-22,"rotation":-15},{"t":1,"x":22,"rotation":15}]
             artwork(p/"art.png",0)
             beat["scene"]["layers"].insert(0,{"id":"background","role":"background","kind":"image","asset":"art.png","box":[0,0,100,100],"keyframes":[{"t":0},{"t":1}]})
             beat["scene"]["layers"].append({"id":"bubbles","kind":"particles","role":"effect","box":[0,0,100,100],
