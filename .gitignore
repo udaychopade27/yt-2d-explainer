@@ -1,0 +1,20 @@
+# Exclude all generated video projects, media, and environments
+projects/
+.venv/
+.ms-playwright/
+__pycache__/
+*.pyc
+.env
+
+# Safety net for any media/render files outside projects/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.srt
+*.ass

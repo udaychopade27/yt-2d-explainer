@@ -1,0 +1,6 @@
+playwright
+pillow
+kokoro-onnx
+faster-whisper
+numpy
+scipy

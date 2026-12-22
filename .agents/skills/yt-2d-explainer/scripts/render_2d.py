@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+"""
+Deterministic Hybrid 2D Renderer (Option A: HTML5/CSS3 + Playwright + FFmpeg).
+
+Supports two visual beat modes in beats.json:
+  1. ILLUSTRATION : Full-bleed local 2D art (assets/beat_XX.png) + Ken Burns drift + 1 HUD badge
+  2. SVG_DIAGRAM  : Bespoke inline <svg> vector diagram + CSS stroke/pulse animations
+
+Consumes:
+  - <project>/beats.json
+  - <project>/data/lines.json
+  - <project>/data/words.json
+  - <project>/data/narration.wav
+
+Outputs:
+  - <project>/renders/beats/beat_XX.png
+  - <project>/renders/preview_grid.png   (mandatory contact sheet gate)
+  - <project>/renders/captions.ass
+  - <project>/renders/final_<aspect>.mp4 (24 fps, unless --preview-only)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any, Dict, List
+
+VALID_VISUAL_TYPES = {"ILLUSTRATION", "SVG_DIAGRAM"}
+
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATE_HTML = SKILL_ROOT / "templates" / "scene.html"
+SFX_DIR = Path(os.environ.get("YT_SFX_DIR", r"D:\video\channel-assets\sfx"))
+
+
+def title_slug(beats_data: Dict[str, Any], project_dir: Path) -> str:
+    seo = beats_data.get("seo", {}) if isinstance(beats_data.get("seo"), dict) else {}
+    titles = seo.get("titles") or []
+    raw = str(titles[0]).strip() if titles else project_dir.name
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "-", raw).strip("-")
+    return cleaned[:80] or project_dir.name
+
+
+def word_count(text: str) -> int:
+    return len([w for w in str(text or "").strip().split() if w])
+
+
+def validate_beats(data: Dict[str, Any], project_dir: Path, require_assets: bool = True) -> List[Dict[str, Any]]:
+    beats = data.get("beats")
+    if not isinstance(beats, list) or not beats:
+        raise SystemExit("beats.json must contain a non-empty 'beats' array.")
+
+    errors: List[str] = []
+    for idx, beat in enumerate(beats):
+        vtype = beat.get("visual_type")
+        if vtype not in VALID_VISUAL_TYPES:
+            errors.append(
+                f"Beat {idx}: 'visual_type' must be 'ILLUSTRATION' or 'SVG_DIAGRAM' (text-only slides are banned)."
+            )
+            continue
+
+        hud = str(beat.get("hud_label", beat.get("tag", ""))).strip()
+        if word_count(hud) > 4:
+            errors.append(f"Beat {idx}: hud_label/tag '{hud}' has {word_count(hud)} words (max 4).")
+
+        if vtype == "ILLUSTRATION":
+            rel_img = beat.get("image")
+            if not rel_img:
+                errors.append(f"Beat {idx}: ILLUSTRATION requires 'image' path (e.g. 'assets/beat_{idx:02d}.png').")
+            elif require_assets and not (project_dir / rel_img).exists():
+                errors.append(f"Beat {idx}: missing image file '{project_dir / rel_img}'.")
+        else:
+            svg_code = str(beat.get("svg_code", "")).strip()
+            if "<svg" not in svg_code:
+                errors.append(f"Beat {idx}: SVG_DIAGRAM requires valid inline '<svg ...>' in 'svg_code'.")
+            headline = str(beat.get("headline", "")).strip()
+            if word_count(headline) > 5:
+                errors.append(f"Beat {idx}: headline '{headline}' has {word_count(headline)} words (max 5).")
+
+    if errors:
+        raise SystemExit("Schema validation failed:\n  - " + "\n  - ".join(errors))
+    return beats
+
+
+def sync_script_json(project_dir: Path, beats_data: Dict[str, Any]) -> None:
+    """Write script.json from beats.json so voice.py and words.py run unmodified."""
+    lines = []
+    for b in beats_data["beats"]:
+        entry: Dict[str, Any] = {"text": b["text"]}
+        if "gap" in b:
+            entry["gap"] = b["gap"]
+        if "break" in b:
+            entry["break"] = b["break"]
+        lines.append(entry)
+
+    script_payload = {
+        "voice": beats_data.get("voice", "af_bella"),
+        "speed": beats_data.get("speed", 1.05),
+        "lead": beats_data.get("lead", 0.4),
+        "outro": beats_data.get("outro", 0.9),
+        "gap": beats_data.get("gap", 0.3),
+        "lines": lines,
+    }
+    (project_dir / "script.json").write_text(json.dumps(script_payload, indent=2), encoding="utf-8")
+
+
+def probe_duration(wav_path: Path) -> float:
+    res = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+            str(wav_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return float(res.stdout.strip())
+
+
+def compute_beat_durations(lines: List[Dict[str, Any]], total_duration: float) -> List[float]:
+    if not lines:
+        raise SystemExit("data/lines.json contains no lines.")
+    durations: List[float] = []
+    for i in range(len(lines)):
+        start = 0.0 if i == 0 else float(lines[i]["start"])
+        end = total_duration if i == len(lines) - 1 else float(lines[i + 1]["start"])
+        durations.append(max(0.1, round(end - start, 4)))
+    return durations
+
+
+def render_preview_frames(
+    beats: List[Dict[str, Any]],
+    project_dir: Path,
+    out_dir: Path,
+    aspect: str,
+    only_beat: int | None = None,
+) -> List[Path]:
+    from playwright.sync_api import sync_playwright
+
+    width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    frame_paths: List[Path] = [out_dir / f"beat_{i:02d}.png" for i in range(len(beats))]
+    template_url = TEMPLATE_HTML.resolve().as_uri()
+
+    indices = [only_beat] if only_beat is not None else list(range(len(beats)))
+    if only_beat is not None and not (0 <= only_beat < len(beats)):
+        raise SystemExit(f"--beat {only_beat} out of range (0..{len(beats) - 1}).")
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+        page.goto(template_url, wait_until="load")
+
+        total = len(beats)
+        for idx in indices:
+            beat = beats[idx]
+            img_url = (project_dir / beat["image"]).resolve().as_uri() if beat.get("image") else ""
+            page.evaluate(
+                "([beat, meta]) => window.renderBeat(beat, meta)",
+                [
+                    beat,
+                    {
+                        "aspect": aspect,
+                        "index": idx + 1,
+                        "total": total,
+                        "image_url": img_url,
+                        "progress": 0.65,
+                    },
+                ],
+            )
+            page.wait_for_timeout(50)
+            frame_path = frame_paths[idx]
+            page.screenshot(path=str(frame_path))
+            print(f"[preview] {frame_path.name} ({beat['visual_type']})")
+
+        browser.close()
+
+    missing = [fp.name for fp in frame_paths if not fp.exists()]
+    if missing:
+        raise SystemExit(f"Cannot build contact sheet; missing cached beat frames: {missing}. Run without --beat first.")
+    return frame_paths
+
+
+def write_publish_notes(project_dir: Path, beats_data: Dict[str, Any], beats: List[Dict[str, Any]]) -> Path:
+    illu_count = sum(1 for b in beats if b.get("visual_type") == "ILLUSTRATION")
+    svg_count = sum(1 for b in beats if b.get("visual_type") == "SVG_DIAGRAM")
+    sources = beats_data.get("sources", [])
+    hook = beats[0].get("text", "") if beats else ""
+
+    source_lines = (
+        "\n".join(f"- {s}" for s in sources)
+        if sources
+        else "- [ ] **MISSING:** Add Tier-1 sources (NTSB, OSHA, PubMed, ASME) to `beats.json` (`\"sources\": [...]`)."
+    )
+    synthetic_flag = "YES — check YouTube Studio's *Altered or synthetic content* toggle if any `ILLUSTRATION` beat depicts realistic real-world events/places." if illu_count > 0 else "LIKELY NO — stylized 2D vector diagrams only (confirm during final review)."
+    anchor_video = beats_data.get("anchor_video", "")
+    funnel_line = (
+        f"- [ ] **Shorts-to-Long-Form Funnel:** Attach **Related Video** → `{anchor_video}` in YouTube Studio."
+        if anchor_video
+        else "- [ ] **Long-Form Anchor / Funnel:** If publishing as a Short, set `anchor_video` in `beats.json` and attach **Related Video** in Studio."
+    )
+
+    seo = beats_data.get("seo", {}) if isinstance(beats_data.get("seo"), dict) else {}
+    titles = seo.get("titles") or [
+        f"{project_dir.name.replace('-', ' ').title()} — Explained",
+        f"Why It Failed: {project_dir.name.replace('-', ' ').title()}",
+    ]
+    title_block = "\n".join(f"- **Option {i + 1}:** {t}" for i, t in enumerate(titles))
+
+    slug = title_slug(beats_data, project_dir)
+    thumb = beats_data.get("thumbnail", {}) if isinstance(beats_data.get("thumbnail"), dict) else {}
+    thumb_path = project_dir / "renders" / f"{slug}_thumbnail_16x9.png"
+    thumb_info = (
+        f"- **File:** `renders/{slug}_thumbnail_16x9.png` ({'exists' if thumb_path.exists() else 'run `--thumbnail` to generate'})\n"
+        f"- **Hook Text:** `{thumb.get('hook', 'N/A')}`\n"
+        f"- **Split Labels:** `[A] {thumb.get('labelA', '')}` vs `[B] {thumb.get('labelB', '')}`"
+        if thumb
+        else f"- [ ] Add `\"thumbnail\"` to `beats.json` and run `--thumbnail` to generate `renders/{slug}_thumbnail_16x9.png`."
+    )
+
+    # Build beat timestamps from data/lines.json if available
+    lines_path = project_dir / "data" / "lines.json"
+    chapters_text = ""
+    if lines_path.exists():
+        try:
+            lines = json.loads(lines_path.read_text(encoding="utf-8")).get("lines", [])
+            chap_rows = []
+            for idx, ln in enumerate(lines):
+                sec = int(float(ln.get("start", 0)))
+                mm, ss = divmod(sec, 60)
+                label = beats[idx].get("headline") or beats[idx].get("hud_label") or f"Beat {idx + 1}"
+                chap_rows.append(f"{mm:02d}:{ss:02d} {label}")
+            if chap_rows:
+                chapters_text = "\n\nTimestamps:\n" + "\n".join(chap_rows)
+        except Exception:
+            pass
+
+    default_desc = f"{hook}\n\nSubscribe to @SurvivalLogic for weekly engineering failures, survival physics, and applied logic breakdowns."
+    description = seo.get("description", default_desc)
+    tags = seo.get("tags") or [project_dir.name.replace("-", " "), "engineering failure", "survival logic", "applied physics", "explained"]
+    tags_str = ", ".join(tags)
+
+    notes = f"""# Pre-Publish, SEO & Disclosure Checklist — `{project_dir.name}`
+
+## 1. Thumbnail
+{thumb_info}
+
+## 2. Titles (A/B Test)
+{title_block}
+
+## 3. Description (Copy-Paste)
+```text
+{description}{chapters_text}
+
+Sources:
+{chr(10).join('- ' + s for s in sources) if sources else '- (Add Tier-1 sources)'}
+```
+
+## 4. Tags (Copy-Paste)
+```text
+{tags_str}
+```
+
+## 5. Visual & Audio Summary
+- **Format Mix:** {illu_count} `ILLUSTRATION` beat(s), {svg_count} `SVG_DIAGRAM` beat(s)
+- **Voice:** `{beats_data.get("voice", "af_bella")}` @ `{beats_data.get("speed", 1.05)}x`
+
+## 6. Fact-Check & Tier-1 Sources
+{source_lines}
+
+## 7. YouTube Policy & Monetization Gate
+- [ ] **Inauthentic Content Check:** Run `retention_quality_gate.py {project_dir.name}` — confirm opening hook and beat sequence vary from the last 3–5 uploads.
+- [ ] **Synthetic Media Disclosure:** {synthetic_flag}
+{funnel_line}
+- [ ] **Contact Sheet Verified:** Inspected `renders/preview_grid.png` for `16:9` and `9:16` with zero clipping or caption overlap.
+"""
+    out_path = project_dir / "publish_notes.md"
+    out_path.write_text(notes, encoding="utf-8")
+    print(f"[notes] Wrote {out_path}")
+    return out_path
+
+
+def build_mixed_audio(
+    beats_data: Dict[str, Any],
+    beats: List[Dict[str, Any]],
+    lines: List[Dict[str, Any]],
+    wav_path: Path,
+    total_duration: float,
+    out_wav: Path,
+) -> Path:
+    """Mix narration + optional ambient bed + per-beat SFX and normalize to -14 LUFS."""
+    inputs: List[str] = ["-i", str(wav_path)]
+    input_count = 1
+    filters: List[str] = ["[0:a]volume=1.0[narr]"]
+    mix_labels: List[str] = ["[narr]"]
+
+    ambient_name = beats_data.get("ambient")
+    if ambient_name and (SFX_DIR / ambient_name).exists():
+        idx = input_count
+        input_count += 1
+        inputs += ["-stream_loop", "-1", "-i", str(SFX_DIR / ambient_name)]
+        filters.append(f"[{idx}:a]atrim=0:{total_duration:.3f},volume=0.08[amb]")
+        mix_labels.append("[amb]")
+
+    for i, beat in enumerate(beats):
+        sfx_name = beat.get("sfx")
+        if not sfx_name:
+            continue
+        sfx_path = SFX_DIR / sfx_name
+        if not sfx_path.exists():
+            print(f"[warn] SFX not found: {sfx_path}")
+            continue
+        idx = input_count
+        input_count += 1
+        delay_ms = max(0, int(float(lines[i]["start"]) * 1000))
+        inputs += ["-i", str(sfx_path)]
+        filters.append(f"[{idx}:a]adelay={delay_ms}|{delay_ms},volume=0.28[sfx{i}]")
+        mix_labels.append(f"[sfx{i}]")
+
+    if len(mix_labels) == 1:
+        filter_complex = "[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
+    else:
+        filter_complex = ";".join(filters) + f";{''.join(mix_labels)}amix=inputs={len(mix_labels)}:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[aout]"
+
+    subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex", filter_complex, "-map", "[aout]", str(out_wav)],
+        check=True,
+    )
+    print(f"[audio] Mixed & normalized (-14 LUFS): {out_wav.name}")
+    return out_wav
+
+
+def render_thumbnail(beats_data: Dict[str, Any], project_dir: Path, out_png: Path) -> Path:
+    from playwright.sync_api import sync_playwright
+
+    thumb = beats_data.get("thumbnail")
+    if not isinstance(thumb, dict):
+        raise SystemExit("beats.json has no 'thumbnail' object.")
+
+    img_a = project_dir / str(thumb.get("imgA", ""))
+    img_b = project_dir / str(thumb.get("imgB", ""))
+    if not img_a.exists() or not img_b.exists():
+        raise SystemExit(f"Thumbnail images missing: {img_a} / {img_b}")
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 720}, device_scale_factor=1)
+        page.goto(TEMPLATE_HTML.resolve().as_uri(), wait_until="load")
+        page.evaluate(
+            "([beat, meta]) => window.renderBeat(beat, meta)",
+            [
+                {
+                    "visual_type": "THUMBNAIL",
+                    "hook": thumb.get("hook", "CAN YOU SURVIVE?"),
+                    "labelA": thumb.get("labelA", ""),
+                    "labelB": thumb.get("labelB", ""),
+                },
+                {"aspect": "thumb", "imgA_url": img_a.resolve().as_uri(), "imgB_url": img_b.resolve().as_uri()},
+            ],
+        )
+        page.wait_for_timeout(50)
+        page.screenshot(path=str(out_png))
+        browser.close()
+    print(f"[thumb] Saved: {out_png}")
+    return out_png
+
+
+def build_contact_sheet(frame_paths: List[Path], grid_path: Path, aspect: str) -> None:
+    cols = 4 if aspect == "16:9" else 5
+    rows = math.ceil(len(frame_paths) / cols)
+    thumb_w = 480 if aspect == "16:9" else 270
+    thumb_h = 270 if aspect == "16:9" else 480
+
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-pattern_type",
+                "sequence",
+                "-i",
+                str(frame_paths[0].parent / "beat_%02d.png"),
+                "-vf",
+                f"scale={thumb_w}:{thumb_h},tile={cols}x{rows}:padding=8:color=#0a0f1d",
+                str(grid_path),
+            ],
+            check=True,
+        )
+        print(f"[gate] Contact sheet saved (ffmpeg): {grid_path}")
+        return
+
+    pad = 12
+    canvas_w = cols * thumb_w + (cols + 1) * pad
+    canvas_h = rows * thumb_h + (rows + 1) * pad
+    sheet = Image.new("RGB", (canvas_w, canvas_h), (10, 15, 29))
+    draw = ImageDraw.Draw(sheet)
+
+    for idx, fp in enumerate(frame_paths):
+        r, c = divmod(idx, cols)
+        x = pad + c * (thumb_w + pad)
+        y = pad + r * (thumb_h + pad)
+        with Image.open(fp) as im:
+            thumb = im.resize((thumb_w, thumb_h), Image.Resampling.LANCZOS)
+            sheet.paste(thumb, (x, y))
+        draw.rectangle([x + 6, y + 6, x + 56, y + 30], fill=(15, 23, 42))
+        draw.text((x + 12, y + 12), f"B{idx:02d}", fill=(56, 189, 248))
+
+    sheet.save(grid_path)
+    print(f"[gate] Contact sheet saved: {grid_path}")
+
+
+def fmt_ass_time(sec: float) -> str:
+    sec = max(0.0, sec)
+    h = int(sec // 3600)
+    m = int((sec % 3600) // 60)
+    s = sec % 60
+    return f"{h}:{m:02d}:{s:05.2f}"
+
+
+def fmt_srt_time(sec: float) -> str:
+    sec = max(0.0, sec)
+    ms = int(round((sec % 1) * 1000))
+    if ms == 1000:
+        sec += 1
+        ms = 0
+    h = int(sec // 3600)
+    m = int((sec % 3600) // 60)
+    s = int(sec % 60)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def write_srt_subtitles(lines: List[Dict[str, Any]], srt_path: Path) -> Path:
+    """Export clean YouTube-ready .srt in renders/subtitles/ for multi-language/auto-dub reach."""
+    srt_path.parent.mkdir(parents=True, exist_ok=True)
+    blocks: List[str] = []
+    for idx, ln in enumerate(lines, start=1):
+        start = float(ln.get("start", 0))
+        end = max(start + 0.2, float(ln.get("end", start + 0.5)))
+        text = str(ln.get("text", "")).strip()
+        if text:
+            blocks.append(f"{idx}\n{fmt_srt_time(start)} --> {fmt_srt_time(end)}\n{text}\n")
+    srt_path.write_text("\n".join(blocks), encoding="utf-8")
+    print(f"[subs] Wrote YouTube SRT: {srt_path}")
+    return srt_path
+
+
+def write_ass_captions(words: List[Dict[str, Any]], ass_path: Path, aspect: str) -> None:
+    w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
+    font_size = 64 if aspect == "9:16" else 52
+    margin_v = 210 if aspect == "9:16" else 52
+    max_words_per_chunk = 3 if aspect == "9:16" else 5
+
+    # PrimaryColour = Electric Gold (#F2B23E -> BGR &H003EB2F2), SecondaryColour = White (#FFFFFF)
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {w}
+PlayResY: {h}
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Inter,{font_size},&H003EB2F2,&H00FFFFFF,&H000A0F1D,&H990A0F1D,-1,0,0,0,100,100,0,0,1,4,0,2,60,60,{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    events: List[str] = []
+    i = 0
+    while i < len(words):
+        line_id = words[i].get("line")
+        chunk = []
+        while i < len(words) and len(chunk) < max_words_per_chunk and words[i].get("line") == line_id:
+            chunk.append(words[i])
+            i += 1
+        if not chunk:
+            continue
+        start = float(chunk[0]["s"])
+        end = max(start + 0.12, float(chunk[-1]["e"]))
+        karaoke_parts: List[str] = []
+        for idx, c in enumerate(chunk):
+            w_start = float(c["s"])
+            w_end = float(chunk[idx + 1]["s"]) if idx + 1 < len(chunk) else max(w_start + 0.08, float(c["e"]))
+            dur_cs = max(5, int(round((w_end - w_start) * 100)))
+            word_txt = str(c["w"]).replace("\n", " ")
+            karaoke_parts.append(f"{{\\k{dur_cs}}}{word_txt}")
+        events.append(f"Dialogue: 0,{fmt_ass_time(start)},{fmt_ass_time(end)},Default,,0,0,0,,{' '.join(karaoke_parts)}")
+
+    ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+
+
+def render_animated_video(
+    beats: List[Dict[str, Any]],
+    durations: List[float],
+    project_dir: Path,
+    wav_path: Path,
+    ass_path: Path | None,
+    out_mp4: Path,
+    aspect: str,
+    fps: int,
+) -> None:
+    from playwright.sync_api import sync_playwright
+
+    width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
+    template_url = TEMPLATE_HTML.resolve().as_uri()
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-v",
+        "error",
+        "-f",
+        "image2pipe",
+        "-vcodec",
+        "mjpeg",
+        "-r",
+        str(fps),
+        "-i",
+        "-",
+        "-i",
+        str(wav_path),
+    ]
+    if ass_path and ass_path.exists():
+        ass_escaped = ass_path.resolve().as_posix().replace(":", "\\:")
+        cmd += ["-vf", f"ass='{ass_escaped}'"]
+
+    cmd += [
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        "medium",
+        "-crf",
+        "18",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-shortest",
+        str(out_mp4),
+    ]
+
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    assert proc.stdin is not None
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
+        page.goto(template_url, wait_until="load")
+
+        total = len(beats)
+        for idx, (beat, dur) in enumerate(zip(beats, durations)):
+            n_frames = max(1, round(dur * fps))
+            img_url = (project_dir / beat["image"]).resolve().as_uri() if beat.get("image") else ""
+            page.evaluate(
+                "([beat, meta]) => window.renderBeat(beat, meta)",
+                [
+                    beat,
+                    {
+                        "aspect": aspect,
+                        "index": idx + 1,
+                        "total": total,
+                        "image_url": img_url,
+                        "progress": 0.0,
+                    },
+                ],
+            )
+            page.wait_for_timeout(30)
+            for f in range(n_frames):
+                prog = f / max(1, n_frames - 1)
+                page.evaluate("(p) => window.setProgress(p)", prog)
+                jpg_bytes = page.screenshot(type="jpeg", quality=92)
+                proc.stdin.write(jpg_bytes)
+            print(f"[encode] Beat {idx:02d} ({beat['visual_type']}, {n_frames} frames @ {fps}fps)")
+
+        browser.close()
+
+    proc.stdin.close()
+    ret = proc.wait()
+    if ret != 0:
+        raise SystemExit(f"FFmpeg exited with code {ret}")
+    print(f"[done] Rendered video: {out_mp4}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Deterministic Hybrid 2D Beat-Sheet Renderer")
+    ap.add_argument("project", help="Project folder containing beats.json and data/")
+    ap.add_argument("--aspect", choices=["16:9", "9:16"], default="16:9")
+    ap.add_argument("--fps", type=int, default=15)
+    ap.add_argument("--preview-only", action="store_true", help="Stop after generating preview_grid.png")
+    ap.add_argument("--beat", type=int, default=None, help="Re-render only this beat index in preview mode and refresh preview_grid.png")
+    ap.add_argument("--publish-notes", action="store_true", help="Only generate publish_notes.md and exit")
+    ap.add_argument("--thumbnail", action="store_true", help="Only generate renders/thumbnail_16x9.png and exit")
+    ap.add_argument("--sync-script", action="store_true", help="Only generate script.json from beats.json and exit")
+    ap.add_argument("--no-captions", action="store_true", help="Skip burning captions into final MP4")
+    ap.add_argument("--out", help="Optional output MP4 path")
+    args = ap.parse_args()
+
+    project_dir = Path(args.project).resolve()
+    beats_path = project_dir / "beats.json"
+    if not beats_path.exists():
+        raise SystemExit(f"Missing {beats_path}")
+
+    beats_data = json.loads(beats_path.read_text(encoding="utf-8"))
+    beats = validate_beats(beats_data, project_dir, require_assets=not args.sync_script)
+
+    if args.sync_script:
+        sync_script_json(project_dir, beats_data)
+        print(f"[sync] Wrote {project_dir / 'script.json'}")
+        return
+
+    if args.publish_notes:
+        write_publish_notes(project_dir, beats_data, beats)
+        return
+
+    slug = title_slug(beats_data, project_dir)
+    if args.thumbnail:
+        render_thumbnail(beats_data, project_dir, project_dir / "renders" / f"{slug}_thumbnail_16x9.png")
+        return
+
+    lines_path = project_dir / "data" / "lines.json"
+    wav_path = project_dir / "data" / "narration.wav"
+    words_path = project_dir / "data" / "words.json"
+
+    if not lines_path.exists() or not wav_path.exists():
+        raise SystemExit("Missing data/lines.json or data/narration.wav. Run voice.py first (Audio-First Timing).")
+
+    lines_data = json.loads(lines_path.read_text(encoding="utf-8"))
+    lines = lines_data.get("lines", [])
+    if len(lines) != len(beats):
+        raise SystemExit(
+            f"Beat count ({len(beats)}) does not match data/lines.json count ({len(lines)}). "
+            "Regenerate audio with --sync-script + voice.py."
+        )
+
+    total_duration = probe_duration(wav_path)
+    durations = compute_beat_durations(lines, total_duration)
+
+    renders_dir = project_dir / "renders"
+    beats_dir = renders_dir / "beats"
+    frame_paths = render_preview_frames(beats, project_dir, beats_dir, args.aspect, only_beat=args.beat)
+
+    grid_path = renders_dir / "preview_grid.png"
+    build_contact_sheet(frame_paths, grid_path, args.aspect)
+
+    if args.preview_only or args.beat is not None:
+        print("[gate] Preview mode complete. Inspect preview_grid.png before final stitch.")
+        return
+
+    write_publish_notes(project_dir, beats_data, beats)
+    write_srt_subtitles(lines, renders_dir / "subtitles" / f"{slug}.srt")
+    if args.aspect == "16:9" and isinstance(beats_data.get("thumbnail"), dict):
+        render_thumbnail(beats_data, project_dir, renders_dir / f"{slug}_thumbnail_16x9.png")
+
+    mixed_wav = build_mixed_audio(beats_data, beats, lines, wav_path, total_duration, renders_dir / "mixed_audio.wav")
+
+    ass_path: Path | None = None
+    if not args.no_captions:
+        if not words_path.exists():
+            raise SystemExit("Missing data/words.json. Run words.py first (or pass --no-captions).")
+        words = json.loads(words_path.read_text(encoding="utf-8"))
+        ass_path = renders_dir / "captions.ass"
+        write_ass_captions(words, ass_path, args.aspect)
+
+    aspect_slug = args.aspect.replace(":", "x")
+    out_mp4 = Path(args.out).resolve() if args.out else (renders_dir / f"{slug}_{aspect_slug}.mp4")
+    render_animated_video(beats, durations, project_dir, mixed_wav, ass_path, out_mp4, args.aspect, args.fps)
+
+
+if __name__ == "__main__":
+    main()

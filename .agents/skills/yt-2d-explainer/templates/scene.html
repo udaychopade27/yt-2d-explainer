@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT 2D Explainer — Hybrid Visual Stage</title>
+  <style>
+    :root {
+      --bg-base: #0a0f1d;
+      --bg-panel: #0f172a;
+      --grid-line: rgba(56, 189, 248, 0.06);
+      --text-primary: #f8fafc;
+      --text-muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #10b981;
+      --crimson: #ef4444;
+      --gold: #f2b23e;
+      --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+      --p: 0.5;
+      --pulse: 0.85;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      overflow: hidden;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.aspect-16-9 { width: 1920px; height: 1080px; }
+    body.aspect-9-16 { width: 1080px; height: 1920px; }
+    body.aspect-thumb { width: 1280px; height: 720px; }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background-color: var(--bg-base);
+      background-image:
+        linear-gradient(var(--grid-line) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+      background-size: 48px 48px;
+      overflow: hidden;
+    }
+
+    /* Safe-zone padding: 9:16 keeps top 12% (230px) & bottom 20% (384px) clear */
+    body.aspect-16-9 .stage { padding: 48px 64px 0 64px; }
+    body.aspect-9-16 .stage { padding: 230px 48px 0 48px; }
+
+    body.aspect-16-9 .caption-safe-zone { height: 140px; flex-shrink: 0; }
+    body.aspect-9-16 .caption-safe-zone { height: 384px; flex-shrink: 0; }
+
+    /* Mode 1: ILLUSTRATION (Full-bleed 2D art + Ken Burns + 1 HUD badge) */
+    .illu-layer {
+      position: absolute;
+      inset: 0;
+      display: none;
+      overflow: hidden;
+      z-index: 1;
+    }
+
+    [data-visual="ILLUSTRATION"] .illu-layer { display: block; }
+
+    .illu-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+      transform: scale(calc(1.0 + 0.06 * var(--p)));
+      will-change: transform;
+    }
+
+    .illu-vignette {
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(10, 15, 29, 0.72) 0%, rgba(10, 15, 29, 0.0) 24%, rgba(10, 15, 29, 0.0) 68%, rgba(10, 15, 29, 0.88) 100%),
+        radial-gradient(circle at center, transparent 55%, rgba(10, 15, 29, 0.55) 100%);
+      pointer-events: none;
+    }
+
+    /* HUD Header (shared; in ILLUSTRATION mode only 1 compact pill is shown) */
+    .hud-header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .hud-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(10, 15, 29, 0.84);
+      border: 2px solid rgba(56, 189, 248, 0.55);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: clamp(18px, 1.5vw, 24px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .hud-progress {
+      font-family: var(--font-mono);
+      font-size: clamp(16px, 1.2vw, 20px);
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+    }
+
+    .hud-title {
+      font-size: clamp(34px, 3.1vw, 54px);
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      text-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+    }
+
+    [data-visual="ILLUSTRATION"] .hud-progress,
+    [data-visual="ILLUSTRATION"] .hud-title {
+      display: none;
+    }
+
+    /* Mode 2: SVG_DIAGRAM (Responsive inline vector diagram) */
+    .svg-stage {
+      position: relative;
+      z-index: 2;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 0;
+    }
+
+    [data-visual="SVG_DIAGRAM"] .svg-stage { display: flex; }
+
+    .svg-frame {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.65);
+      border: 2px solid rgba(56, 189, 248, 0.28);
+      border-radius: 24px;
+      padding: clamp(16px, 2vw, 32px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .svg-frame svg {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      display: block;
+    }
+
+    /* Deterministic CSS animations driven by --p and --pulse */
+    .draw-line {
+      stroke-dasharray: 1000;
+      stroke-dashoffset: calc(1000 * (1 - min(1, var(--p) * 2.2)));
+    }
+
+    .fade-in {
+      opacity: calc(min(1, var(--p) * 2.5));
+    }
+
+    .pulse-danger {
+      opacity: var(--pulse);
+      filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.85));
+    }
+
+    .pulse-safe {
+      opacity: var(--pulse);
+      filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.85));
+    }
+
+    .pulse-gold {
+      opacity: var(--pulse);
+      filter: drop-shadow(0 0 10px rgba(242, 178, 62, 0.8));
+    }
+
+    /* Countdown Timer Badge */
+    .countdown-pill {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      min-width: 78px;
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: rgba(242, 178, 62, 0.16);
+      border: 2px solid var(--gold);
+      color: var(--gold);
+      font-family: var(--font-mono);
+      font-size: clamp(22px, 2vw, 32px);
+      font-weight: 900;
+      box-shadow: 0 0 24px rgba(242, 178, 62, 0.35);
+    }
+
+    .countdown-pill.urgent {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: var(--crimson);
+      color: var(--crimson);
+      box-shadow: 0 0 28px rgba(239, 68, 68, 0.55);
+    }
+
+    /* Thumbnail Mode (1280x720 Clickbait Split Standard) */
+    .thumb-stage {
+      display: none;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-base);
+      overflow: hidden;
+    }
+
+    [data-visual="THUMBNAIL"] .illu-layer,
+    [data-visual="THUMBNAIL"] .hud-header,
+    [data-visual="THUMBNAIL"] .svg-stage,
+    [data-visual="THUMBNAIL"] .caption-safe-zone {
+      display: none !important;
+    }
+
+    [data-visual="THUMBNAIL"] .thumb-stage {
+      display: flex;
+    }
+
+    .thumb-half {
+      position: relative;
+      flex: 1 1 50%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+    }
+
+    .thumb-half img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      filter: contrast(1.08) saturate(1.12);
+    }
+
+    .thumb-half::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(10, 15, 29, 0.85) 0%, rgba(10, 15, 29, 0.1) 42%, rgba(10, 15, 29, 0.65) 100%);
+    }
+
+    .thumb-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 10px;
+      transform: translateX(-50%);
+      background: linear-gradient(180deg, var(--gold), var(--cyan));
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.8);
+      z-index: 3;
+    }
+
+    .thumb-vs {
+      position: absolute;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 112px;
+      height: 112px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fde047, var(--gold));
+      border: 5px solid #0a0f1d;
+      color: #0a0f1d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 44px;
+      font-weight: 900;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+      z-index: 4;
+    }
+
+    .thumb-hook {
+      position: absolute;
+      top: 32px;
+      left: 40px;
+      right: 40px;
+      text-align: center;
+      font-size: 82px;
+      font-weight: 900;
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      text-transform: uppercase;
+      text-shadow: 0 8px 28px rgba(0, 0, 0, 0.95), 0 0 18px rgba(242, 178, 62, 0.5);
+      z-index: 5;
+    }
+
+    .thumb-choice {
+      position: absolute;
+      bottom: 48px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      z-index: 5;
+    }
+
+    .thumb-choice.left { left: 44px; }
+    .thumb-choice.right { left: calc(50% + 44px); }
+
+    .thumb-stamp {
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 36px;
+      font-weight: 900;
+      color: #0a0f1d;
+      border: 4px solid #ffffff;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    }
+
+    .thumb-choice.left .thumb-stamp { background: var(--gold); }
+    .thumb-choice.right .thumb-stamp { background: var(--cyan); }
+
+    .thumb-label {
+      font-size: 34px;
+      font-weight: 900;
+      color: #ffffff;
+      text-transform: uppercase;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.95);
+    }
+  </style>
+</head>
+<body class="aspect-16-9">
+  <div id="scene" class="stage" data-visual="SVG_DIAGRAM">
+    <div class="illu-layer">
+      <img id="illu-img" class="illu-img" alt="" />
+      <div class="illu-vignette"></div>
+    </div>
+
+    <header class="hud-header">
+      <div class="hud-meta">
+        <span id="hud-pill" class="hud-pill">SYSTEM</span>
+        <span id="countdown-pill" class="countdown-pill">3</span>
+        <span id="hud-progress" class="hud-progress">BEAT 01 / 01</span>
+      </div>
+      <h1 id="hud-title" class="hud-title"></h1>
+    </header>
+
+    <main class="svg-stage">
+      <div id="svg-frame" class="svg-frame"></div>
+    </main>
+
+    <div class="caption-safe-zone" aria-hidden="true"></div>
+
+    <div class="thumb-stage">
+      <div class="thumb-half"><img id="thumb-img-a" alt="" /></div>
+      <div class="thumb-half"><img id="thumb-img-b" alt="" /></div>
+      <div class="thumb-divider"></div>
+      <div class="thumb-vs">VS</div>
+      <div id="thumb-hook" class="thumb-hook"></div>
+      <div class="thumb-choice left">
+        <span class="thumb-stamp">A</span>
+        <span id="thumb-label-a" class="thumb-label"></span>
+      </div>
+      <div class="thumb-choice right">
+        <span class="thumb-stamp">B</span>
+        <span id="thumb-label-b" class="thumb-label"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let _countdownSec = 0;
+
+    window.setProgress = function (p) {
+      const clamped = Math.max(0, Math.min(1, Number(p) || 0));
+      const root = document.documentElement;
+      root.style.setProperty("--p", clamped.toFixed(4));
+      const pulse = 0.68 + 0.32 * (0.5 + 0.5 * Math.sin(clamped * Math.PI * 6));
+      root.style.setProperty("--pulse", pulse.toFixed(4));
+      const introAlpha = Math.min(1, 0.78 + 0.22 * (clamped / 0.08));
+      document.getElementById("scene").style.opacity = introAlpha.toFixed(3);
+
+      const cdEl = document.getElementById("countdown-pill");
+      if (_countdownSec > 0 && cdEl) {
+        const rem = Math.max(0, Math.ceil((1 - clamped) * _countdownSec));
+        cdEl.textContent = `${rem}s`;
+        cdEl.classList.toggle("urgent", rem <= 1);
+      }
+    };
+
+    window.renderBeat = function (beat, meta) {
+      const aspect = (meta && meta.aspect) || "16:9";
+      document.body.className = aspect === "9:16" ? "aspect-9-16" : aspect === "thumb" ? "aspect-thumb" : "aspect-16-9";
+
+      const scene = document.getElementById("scene");
+      if (beat.visual_type === "THUMBNAIL") {
+        scene.setAttribute("data-visual", "THUMBNAIL");
+        document.getElementById("thumb-img-a").src = (meta && meta.imgA_url) || "";
+        document.getElementById("thumb-img-b").src = (meta && meta.imgB_url) || "";
+        document.getElementById("thumb-hook").textContent = beat.hook || "CAN YOU SURVIVE?";
+        document.getElementById("thumb-label-a").textContent = beat.labelA || "";
+        document.getElementById("thumb-label-b").textContent = beat.labelB || "";
+        return;
+      }
+
+      const vtype = beat.visual_type === "ILLUSTRATION" ? "ILLUSTRATION" : "SVG_DIAGRAM";
+      scene.setAttribute("data-visual", vtype);
+
+      _countdownSec = beat.countdown === true ? 3 : Number(beat.countdown || 0);
+      const cdEl = document.getElementById("countdown-pill");
+      cdEl.style.display = _countdownSec > 0 ? "inline-flex" : "none";
+
+      const pillEl = document.getElementById("hud-pill");
+      const hudText = beat.hud_label || beat.tag || "";
+      pillEl.textContent = hudText;
+      pillEl.style.display = hudText ? "inline-flex" : "none";
+
+      const idx = (meta && meta.index) || 1;
+      const total = (meta && meta.total) || 1;
+      document.getElementById("hud-progress").textContent =
+        `BEAT ${String(idx).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
+
+      const titleEl = document.getElementById("hud-title");
+      titleEl.textContent = beat.headline || "";
+      titleEl.style.display = (vtype === "SVG_DIAGRAM" && beat.headline) ? "block" : "none";
+
+      const imgEl = document.getElementById("illu-img");
+      const svgFrame = document.getElementById("svg-frame");
+
+      if (vtype === "ILLUSTRATION") {
+        svgFrame.innerHTML = "";
+        imgEl.src = meta && meta.image_url ? meta.image_url : "";
+      } else {
+        imgEl.removeAttribute("src");
+        svgFrame.innerHTML = beat.svg_code || "";
+      }
+
+      window.setProgress(meta && meta.progress !== undefined ? meta.progress : 0.5);
+    };
+  </script>
+</body>
+</html>

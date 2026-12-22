@@ -1,0 +1,121 @@
+---
+name: yt-2d-explainer
+description: Produce deterministic, illustrated and animated-SVG 2D explainer videos (16:9 long-form and 9:16 Shorts) for Applied Logic, Survival Scenarios, Riddles, and Historical Engineering Failures using an audio-first beat sheet, Playwright CSS/SVG templates, and FFmpeg stitching.
+---
+
+# YT 2D Explainer (Hybrid Illustration + Animated SVG)
+
+Lean 3-stage pipeline for `@SurvivalLogic` faceless 2D explainer videos with **zero text-only slides** and **zero script-to-visual drift**.
+
+## Channel Memory & Brand Standards (Read-In-Place)
+Read your existing channel memory directly from `D:\video` rather than duplicating it:
+- **Channel Memory & Pacing:** `D:\video\channel\CHANNEL_MEMORY.md` (5th-grade spoken English, 8–14 words/sentence, everyday toy analogies, ~50/50 `[A]` vs `[B]` answer randomization).
+- **Voice Profile:** `D:\video\voice.md` — **Kokoro-82M `af_bella` at `speed: 1.05`**.
+- **Brand Palette & Safe Zones:** `D:\video\channel\BRAND_GUIDELINES.md` (`#0A0F1D` slate, `#38BDF8` cyan, `#EF4444` hazard red, `#10B981` survival green, `#F2B23E` electric gold; 9:16 keeps top 12% and bottom 20% clear).
+- **Sources & Fact-Check Policy:** `D:\video\channel\SOURCES_POLICY.md` (Tier-1 sources only: NTSB, OSHA, FEMA, PubMed, ASME; list `"sources": [...]` in `beats.json`).
+- **YPP Strategy & Weekly Cadence (Mon–Sun @ 8:00 PM IST):** Publish **2 Long-Form Anchors/week (Monday & Thursday, `16:9`, 8–11 min)** to build watch hours before Feb 1, 2027, supported by **daily linked `9:16` Shorts** (Tue–Wed → Mon Anchor; Fri–Sun → Thu Anchor) routed via YouTube's **Related Video** link.
+- **Monetization-Safe Shorts Rules:**
+  - Every Short **must** set `"anchor_video"` and link to its `16:9` anchor in YouTube Studio.
+  - **No Lazy Repackaging:** Write a fresh hook and `9:16` cliffhanger/paradox arc (never copy-paste the exact Long-Form Beat 00) to comply with YouTube's **Inauthentic Content** policy.
+  - Toggle **Altered or synthetic content** in Studio whenever realistic AI illustrations are used.
+
+## Prerequisites
+- `.venv` with `playwright`, `pillow`, `kokoro-onnx`, `faster-whisper`, `numpy`, `scipy`, plus `playwright install chromium`.
+- `ffmpeg` and `ffprobe` on `PATH`.
+
+---
+
+## Stage 0: Weekly Topic & Retention Research (Before Scripting)
+
+Before creating `beats.json`, run a **Weekly Topic & Retention Research** pass using the existing modules in-place:
+1. **Inputs:** Read `D:\video\channel\CHANNEL_MEMORY.md`, `D:\video\channel\SOURCES_POLICY.md`, and existing `projects/` folders (to avoid repeating hooks or topics).
+2. **Research Modules:** Use [references/topic-scout.md](references/topic-scout.md), [references/survival-research.md](references/survival-research.md), [references/science-research.md](references/science-research.md), `scripts/research_dossier_generator.py`, and [references/fact-check.md](references/fact-check.md).
+3. **Weekly Output (`2` Long-Form `5–8 min` + Linked Shorts):**
+   - **2 Long-Form Anchors (16:9, 5–8 min):** Multi-step decision trees, survival gauntlets, or engineering failure breakdowns with chapter beats and retention teasers.
+   - **Linked Shorts (9:16, 35–55s):** Isolated paradoxes, `[A]` vs `[B]` traps, or cliffhanger clips pointing to the anchor video (`"anchor_video"`).
+   - **Visual Mapping:** Specify which beats use `ILLUSTRATION` vs `SVG_DIAGRAM` (target `3–4.5s` per beat).
+4. **3-Point Retention & Fact Gate (Pass Required):**
+   - **0–5s Visual Hook:** Concrete stakes question + immediate diagram/scene shift.
+   - **Diagram Necessity:** At least 3 distinct `SVG_DIAGRAM` or `ILLUSTRATION` states (no text-only filler).
+   - **Tier-1 Verifiability:** Confirmed NTSB/OSHA/FEMA/PubMed/ASME sources + zero overlap with recent `projects/`.
+
+---
+
+## Stage 1: Research, Script & Hybrid Beat Sheet (`beats.json`)
+
+1. **Research & Retention Scripting:**
+   - Topic discovery: [references/topic-scout.md](references/topic-scout.md)
+   - Physics & engineering research: [references/survival-research.md](references/survival-research.md), [references/science-research.md](references/science-research.md), `scripts/research_dossier_generator.py`
+   - **Scriptwriting & Hook Scoring (Mandatory):** Follow [references/scriptwriting-mastery.md](references/scriptwriting-mastery.md) (Hook → Hold → Payoff, Macro Open Loop, *But/Therefore* causal transitions, pattern interrupts) and [references/survival-storytelling.md](references/survival-storytelling.md). Score **5 hook options** with `scripts/hookscore.py` (`scripts/hooks.json`) before locking Beat 00.
+   - Fact-checking: [references/fact-check.md](references/fact-check.md)
+
+2. **Author `<project>/beats.json` (No Text-Only Slides):**
+   Every beat **must** use one of two visual modes:
+
+   - **`ILLUSTRATION` mode** (Narrative setups, physical disasters, survival environments):
+     - Generate `assets/beat_XX.png` using `image-generator` with this **locked master style prefix**:
+       > *"Flat 2D vector editorial illustration in Vox and Kurzgesagt explainer style, deep navy-slate background (#0A0F1D), high-contrast cyan (#38BDF8), electric gold (#F2B23E), and hazard crimson (#EF4444) accents, crisp geometric shapes, clean shading, zero embedded text or letters."*
+     - Renders full-bleed with subtle Ken Burns drift (`scale(1.0)` → `scale(1.06)`), dark vignette edges, and at most **one** compact `hud_label` (max 4 words, e.g., `FLIGHT 781 • 1954`).
+     - **Quota/Tool Fallback:** If image generation fails or hits rate limits, fall back to a high-contrast `SVG_DIAGRAM` beat rather than leaving a broken or blank frame.
+
+   - **`SVG_DIAGRAM` mode** (Stress concentration, decision trees, timelines, probability splits, cross-sections):
+     - **Object-First Rule:** Draw physical/visual objects (people icons, dot grids, vault doors, balance scales, pipes, force arrows) instead of rounded-rectangle text boxes. Aim for ~40–50% `ILLUSTRATION` beats per episode.
+     - **Plain-English Rule:** Never use textbook jargon (*combinatorics*, *pairwise*, *Bayes*, *base rate*, *hydrostatic*) in narration, `hud_label`, `headline`, or `<svg>` labels—use everyday words (`hidden matches`, `false alarms`, `water pressure`).
+     - Embed custom inline `<svg viewBox="0 0 800 450">...</svg>` in `svg_code` paired with a short `headline` (max 5 words) and `hud_label` (max 4 words).
+     - Use CSS classes `.draw-line`, `.fade-in`, `.pulse-danger`, `.pulse-safe`, and `.pulse-gold` so `render_2d.py` animates them deterministically at 24 fps.
+
+   - **Hard Length & Pacing Floors (Enforced by `retention_quality_gate.py` via `"format"`):**
+     - **Long-Form (`"format": "long"`, `16:9`, 8–11 min):** **95–130 beats** and **1,300–1,800 spoken words** (`af_bella` 1.05x ≈ 160 wpm). Structure multi-case episodes into **6 scenarios × 16–18 beats each** (`~90s` per scenario: Hook/Setup → False Instinct → Physics/Engineering Mechanism → Aftermath/Lesson) + 6-beat Intro + 6-beat Scorecard Outro.
+     - **Tight Dilemma Short (`"format": "short_tight"`, `9:16`, 50–65s):** **11–13 beats** (`130–170` words).
+     - **Story Escalation Short (`"format": "short_story"`, `9:16`, 85–115s):** **17–23 beats** (`225–300` words: Hook → 3 Escalations → Countdown Dilemma → Wrong Choice Consequence → Right Choice Physics → Loop/Related Video CTA).
+   - Run `retention_quality_gate.py <project>` **before** `voice.py` to verify beat/word floors.
+
+   - **Optional Retention & Monetization Fields in `beats.json`:**
+     - `"ambient": "amb_tension_drone.wav"` & per-beat `"sfx": "sfx_impact.wav"` (from `YT_SFX_DIR`, default `D:\video\channel-assets\sfx\`, mixed & normalized to `-14 LUFS`).
+     - `"countdown": true` (or `3`) on dilemma beats to render a deterministic `3s → 0s` timer badge.
+     - `"thumbnail": { "hook": "...", "imgA": "...", "imgB": "...", "labelA": "...", "labelB": "..." }` to generate `renders/thumbnail_16x9.png` (`1280×720` split-choice standard).
+     - `"seo": { "titles": [...], "description": "...", "tags": [...] }` to populate `publish_notes.md` with ready-to-paste titles, timestamped description, and tags.
+     - `"anchor_video": "<Long-Form Title>"` on Shorts to track the **Shorts-to-Long-Form Funnel** in `publish_notes.md`.
+
+---
+
+## Stage 2: Audio-First Timing
+
+Generate narration (`af_bella` × `1.05`) and exact word timestamps **before** rendering visuals:
+
+```powershell
+.\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\render_2d.py <project> --sync-script
+.\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\voice.py <project>
+.\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\words.py <project>
+```
+
+---
+
+## Stage 3: Anti-Repetition, Contact Sheet Gate & 24 fps Render
+
+1. **Anti-Repetition & Fact-Check Gate:**
+   ```powershell
+   .\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\retention_quality_gate.py <project>
+   ```
+   Verifies `beats.json` varies its opening hook, beat sequence, and topic from the last 5 episodes (preventing YouTube "Inauthentic Content" flags) and checks for Tier-1 `sources`.
+
+2. **Inspect `renders/preview_grid.png`:**
+   ```powershell
+   .\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\render_2d.py <project> --aspect 16:9 --preview-only
+   .\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\render_2d.py <project> --aspect 9:16 --preview-only
+   ```
+   Verify illustrations, SVG `viewBox` scaling, and top/bottom safe zones before encoding.
+
+3. **Encode 24 fps MP4 + `publish_notes.md` + YouTube `.srt`:**
+   ```powershell
+   .\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\render_2d.py <project> --aspect 16:9
+   .\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\render_2d.py <project> --aspect 9:16
+   .\.venv\Scripts\python.exe .agents\skills\yt-2d-explainer\scripts\title.py --title "<Title>" --thumb "<Thumb Hook>"
+   ```
+   Outputs `<project>/renders/<title-slug>_16x9.mp4` (or `_9x16.mp4`) with gold active-word captions, `<project>/renders/subtitles/<title-slug>.srt` (for YouTube Studio multi-language subtitles/auto-dubbing), `<project>/renders/<title-slug>_thumbnail_16x9.png`, and `<project>/publish_notes.md`.
+
+## Selective Retry & Asset Caching
+Keep valid `assets/beat_XX.png` and `data/narration.wav` cached—only re-run the failing layer:
+- **Weak hook / phrasing:** Edit `beats.json` → re-run `retention_quality_gate.py` + Stage 2 (`voice.py` / `words.py`).
+- **Single bad SVG or illustration:** Fix that beat's `svg_code` or `assets/beat_XX.png` → run `render_2d.py <project> --beat <idx> --aspect 16:9` to refresh `preview_grid.png` without re-rendering other beats or TTS.
+- **Caption / styling tweak:** Edit `scene.html` → re-run `render_2d.py <project> --aspect <16:9|9:16>` (no TTS or image regeneration).
