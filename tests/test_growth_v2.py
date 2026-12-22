@@ -28,3 +28,10 @@ class Topic(unittest.TestCase):
         from topic_discovery import rank
         self.assertIsNone(rank([{"topic":"Example"}])[0]["score"])
         self.assertEqual(rank([{"topic":"Example"}],[{"topic":"Example","video_id":"ID"}])[0]["duplicate_video_ids"],["ID"])
+
+class Packaging(unittest.TestCase):
+    def test_title_without_number(self):
+        from packaging import audit_variants
+        variants=[{"title":f"Why the {name} works","thumbnail_text":name,"concept":name,"promise":"Explain mechanism","layout":layout} for name, layout in zip(["wheel","lever","pulley"],["split","single","diagram"])]
+        self.assertEqual(audit_variants(variants),[])
+        self.assertTrue(audit_variants(variants[:2]))
