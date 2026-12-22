@@ -30,6 +30,9 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List
 
+from render_safety import asset_path, validate_svg, frame_counts, check_lines, preview_key
+from episode_schema import load, save
+
 VALID_VISUAL_TYPES = {"ILLUSTRATION", "SVG_DIAGRAM"}
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -71,12 +74,15 @@ def validate_beats(data: Dict[str, Any], project_dir: Path, require_assets: bool
             rel_img = beat.get("image")
             if not rel_img:
                 errors.append(f"Beat {idx}: ILLUSTRATION requires 'image' path (e.g. 'assets/beat_{idx:02d}.png').")
-            elif require_assets and not (project_dir / rel_img).exists():
-                errors.append(f"Beat {idx}: missing image file '{project_dir / rel_img}'.")
+            elif require_assets:
+                try: asset_path(project_dir, rel_img)
+                except ValueError as exc: errors.append(f"Beat {idx}: {exc}")
         else:
             svg_code = str(beat.get("svg_code", "")).strip()
             if "<svg" not in svg_code:
                 errors.append(f"Beat {idx}: SVG_DIAGRAM requires valid inline '<svg ...>' in 'svg_code'.")
+            try: validate_svg(svg_code)
+            except ValueError as exc: errors.append(f"Beat {idx}: {exc}")
             headline = str(beat.get("headline", "")).strip()
             if word_count(headline) > 5:
                 errors.append(f"Beat {idx}: headline '{headline}' has {word_count(headline)} words (max 5).")
@@ -134,7 +140,7 @@ def compute_beat_durations(lines: List[Dict[str, Any]], total_duration: float) -
     for i in range(len(lines)):
         start = 0.0 if i == 0 else float(lines[i]["start"])
         end = total_duration if i == len(lines) - 1 else float(lines[i + 1]["start"])
-        durations.append(max(0.1, round(end - start, 4)))
+        durations.append(end - start)
     return durations
 
 
@@ -178,7 +184,8 @@ def render_preview_frames(
                     },
                 ],
             )
-            page.wait_for_timeout(50)
+            page.evaluate("document.fonts.ready")
+            page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
             frame_path = frame_paths[idx]
             page.screenshot(path=str(frame_path))
             print(f"[preview] {frame_path.name} ({beat['visual_type']})")
@@ -462,7 +469,7 @@ def write_srt_subtitles(lines: List[Dict[str, Any]], srt_path: Path) -> Path:
 def write_ass_captions(words: List[Dict[str, Any]], ass_path: Path, aspect: str) -> None:
     w, h = (1080, 1920) if aspect == "9:16" else (1920, 1080)
     font_size = 64 if aspect == "9:16" else 52
-    margin_v = 210 if aspect == "9:16" else 52
+    margin_v = 384 if aspect == "9:16" else 52
     max_words_per_chunk = 3 if aspect == "9:16" else 5
 
     # PrimaryColour = Electric Gold (#F2B23E -> BGR &H003EB2F2), SecondaryColour = White (#FFFFFF)
@@ -551,7 +558,6 @@ def render_animated_video(
         "aac",
         "-b:a",
         "192k",
-        "-shortest",
         str(out_mp4),
     ]
 
@@ -564,8 +570,7 @@ def render_animated_video(
         page.goto(template_url, wait_until="load")
 
         total = len(beats)
-        for idx, (beat, dur) in enumerate(zip(beats, durations)):
-            n_frames = max(1, round(dur * fps))
+        for idx, (beat, dur, n_frames) in enumerate(zip(beats, durations, frame_counts(durations, fps))):
             img_url = (project_dir / beat["image"]).resolve().as_uri() if beat.get("image") else ""
             page.evaluate(
                 "([beat, meta]) => window.renderBeat(beat, meta)",
@@ -580,7 +585,8 @@ def render_animated_video(
                     },
                 ],
             )
-            page.wait_for_timeout(30)
+            page.evaluate("document.fonts.ready")
+            page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
             for f in range(n_frames):
                 prog = f / max(1, n_frames - 1)
                 page.evaluate("(p) => window.setProgress(p)", prog)
@@ -649,14 +655,22 @@ def main() -> None:
         )
 
     total_duration = probe_duration(wav_path)
+    check_lines(beats, lines, total_duration)
     durations = compute_beat_durations(lines, total_duration)
 
     renders_dir = project_dir / "renders"
-    beats_dir = renders_dir / "beats"
+    beats_dir = renders_dir / ("beats_" + args.aspect.replace(":", "x"))
+    key = preview_key(beats, project_dir, args.aspect, TEMPLATE_HTML)
+    manifest = beats_dir / "preview_manifest.json"
+    if args.beat is not None and (not manifest.exists() or load(manifest).get("key") != key):
+        raise SystemExit("Preview cache changed; render all beats")
     frame_paths = render_preview_frames(beats, project_dir, beats_dir, args.aspect, only_beat=args.beat)
 
-    grid_path = renders_dir / "preview_grid.png"
+    grid_path = renders_dir / ("preview_grid_" + args.aspect.replace(":", "x") + ".png")
     build_contact_sheet(frame_paths, grid_path, args.aspect)
+    save(manifest, {"key": key})
+    import shutil
+    shutil.copyfile(grid_path, renders_dir / "preview_grid.png")
 
     if args.preview_only or args.beat is not None:
         print("[gate] Preview mode complete. Inspect preview_grid.png before final stitch.")

@@ -1,0 +1,62 @@
+"""Local asset containment, SVG allowlist, timing and preview fingerprints."""
+import math
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from episode_schema import digest
+import hashlib
+
+def asset_path(root, value):
+    root = Path(root).resolve()
+    p = (root / value).resolve()
+    if not p.is_relative_to(root) or not p.is_file():
+        raise ValueError("Missing or out-of-project asset")
+    return p
+
+def validate_svg(value):
+    if "<!" in value or "<?" in value:
+        raise ValueError("SVG declarations prohibited")
+    root = ET.fromstring(value)
+    allowed = {"svg","g","path","rect","circle","ellipse","line","polyline","polygon","text","tspan","defs","marker","linearGradient","radialGradient","stop","clipPath","title","desc"}
+    for e in root.iter():
+        if e.tag.split("}")[-1] not in allowed:
+            raise ValueError("Unsupported SVG element")
+        for key,val in e.attrib.items():
+            key = key.split("}")[-1].lower()
+            if key.startswith("on") or key in ("href","style","src") or "javascript:" in val.lower():
+                raise ValueError("Unsafe SVG attribute")
+            if "url(" in val.lower() and not __import__("re").fullmatch(r"url\(#[\w.-]+\)",val):
+                raise ValueError("Unsafe SVG URL")
+    if root.tag.split("}")[-1] != "svg":
+        raise ValueError("Expected SVG root")
+
+def frame_counts(durations, fps):
+    if type(fps) is not int or not 1 <= fps <= 60:
+        raise ValueError("FPS must be 1..60")
+    if any(not math.isfinite(d) or d<=0 for d in durations):
+        raise ValueError("Invalid beat duration")
+    counts, elapsed, previous = [],0,0
+    for d in durations:
+        elapsed += d
+        end = round(elapsed*fps)
+        if end <= previous:
+            raise ValueError("Beat too short for one frame")
+        counts.append(end-previous)
+        previous=end
+    return counts
+
+def check_lines(beats, lines, duration):
+    if len(beats)!=len(lines) or not lines or not math.isfinite(duration) or duration<=0:
+        raise ValueError("Invalid audio lines or duration")
+    previous = 0
+    for beat,line in zip(beats,lines):
+        start,end = float(line["start"]),float(line["end"])
+        if " ".join(beat["text"].split()) != " ".join(line["text"].split()):
+            raise ValueError("Stale narration text")
+        if not (previous<=start<end<=duration+0.002 and math.isfinite(start) and math.isfinite(end)):
+            raise ValueError("Invalid line timing")
+        previous=end
+
+def preview_key(beats, root, aspect, template):
+    hashes = {b["image"]:hashlib.sha256(asset_path(root,b["image"]).read_bytes()).hexdigest() for b in beats if b.get("image")}
+    hashes["template"]=hashlib.sha256(Path(template).read_bytes()).hexdigest()
+    return digest([beats,aspect,hashes])

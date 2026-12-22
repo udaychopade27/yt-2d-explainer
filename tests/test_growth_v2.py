@@ -43,3 +43,15 @@ class Retention(unittest.TestCase):
         self.assertEqual(audit_retention(e),[])
         e["open_loops"][0]["payoff"]="Not in narration"
         self.assertTrue(audit_retention(e))
+
+class RenderSafety(unittest.TestCase):
+    def test_frames_and_svg(self):
+        from render_safety import frame_counts, validate_svg
+        self.assertEqual(sum(frame_counts([.12]*10,24)),29)
+        validate_svg('<svg><path d="M 0 0"/></svg>')
+        with self.assertRaises(ValueError):
+            validate_svg('<svg><script>evil()</script></svg>')
+    def test_stale_line(self):
+        from render_safety import check_lines
+        with self.assertRaises(ValueError):
+            check_lines([{"text":"new"}],[{"text":"old","start":0,"end":1}],1)
