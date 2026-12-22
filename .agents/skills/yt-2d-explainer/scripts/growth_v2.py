@@ -86,6 +86,7 @@ def main():
     parser.add_argument("--next-lesson")
     parser.add_argument("--materialize-draft",type=Path,help="Editor assignments JSON; writes new episode only")
     parser.add_argument("--channel-report",type=Path,help="Manually exported per-video analytics JSON")
+    parser.add_argument("--evaluate-experiment",type=Path,help="Predeclared comparable cohorts JSON")
     parser.add_argument("--prepare-isolated",type=Path,help="Copy inputs into a new sibling project without approvals or outputs")
     parser.add_argument("--question")
     parser.add_argument("--payoff-claim")
@@ -93,6 +94,10 @@ def main():
     args = parser.parse_args()
     target = args.project / "growth_v2" / "episode.json"
     try:
+        if args.evaluate_experiment:
+            from experiment_evaluator import evaluate
+            print(json.dumps(evaluate(load(args.evaluate_experiment)),indent=2))
+            return
         if args.channel_report:
             from channel_report import summarize
             print(json.dumps(summarize(load(args.channel_report)),indent=2))

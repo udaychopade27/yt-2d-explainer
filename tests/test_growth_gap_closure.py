@@ -39,3 +39,21 @@ class ChannelReport(unittest.TestCase):
         self.assertFalse(result["complete"])
         p["rows"].append({**p["rows"][0],"views":1})
         with self.assertRaises(ValueError): summarize(p)
+
+class RuntimeAndExperiments(unittest.TestCase):
+    def test_runtime_comparison(self):
+        from runtime_preflight import compare
+        a={"platform":{"system":"Windows"},"packages":{"pillow":"12"},"tools":{},"models":{}}
+        b={**a,"packages":{"pillow":"13"}}
+        self.assertEqual(compare(a,b)["package_changes"]["pillow"],{"expected":"12","actual":"13"})
+    def test_experiment_requires_matched_complete_data(self):
+        from experiment_evaluator import evaluate
+        segment={"format":"longform","traffic_source":"search","window_days":7}
+        data={**segment,"metric":"ctr_pct","minimum_effect":.5,
+              "control":[{**segment,"video_id":f"c{i}","impressions":1000,"ctr_pct":3} for i in range(3)],
+              "treatment":[{**segment,"video_id":f"t{i}","impressions":1000,"ctr_pct":4} for i in range(3)]}
+        self.assertEqual(evaluate(data)["status"],"candidate_improvement")
+        data["treatment"][0]["ctr_pct"]=None
+        self.assertEqual(evaluate(data)["status"],"insufficient_evidence")
+        data["treatment"][0]["window_days"]=28
+        with self.assertRaises(ValueError): evaluate(data)
