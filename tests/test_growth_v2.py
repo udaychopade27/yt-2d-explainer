@@ -61,3 +61,15 @@ class Publish(unittest.TestCase):
         from publish_kit import chapters
         self.assertEqual(chapters([{"seconds":1,"label":"A"}]*3,60),[])
         self.assertEqual(chapters([{"seconds":i,"label":"A"} for i in (0,10,20)],30),["00:00 A","00:10 A","00:20 A"])
+
+class Analytics(unittest.TestCase):
+    def test_missing_and_idempotent(self):
+        from analytics_v2 import read_csv, analyze
+        with TemporaryDirectory() as t:
+            p=Path(t)/"a.csv"
+            p.write_text("video_id,format,traffic_source,window_days,views,subscribers_gained\na,short,feed,7,100,2\na,short,feed,7,100,2\n")
+            result=analyze(read_csv(p))[0]
+            self.assertEqual(result["videos"],1)
+            self.assertIsNone(result["metrics"]["ctr_pct"]["mean"])
+            self.assertEqual(result["subscribers_per_1000"],20)
+            self.assertFalse(result["automatic_rule_change"])
