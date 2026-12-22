@@ -601,7 +601,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Deterministic Hybrid 2D Beat-Sheet Renderer")
     ap.add_argument("project", help="Project folder containing beats.json and data/")
     ap.add_argument("--aspect", choices=["16:9", "9:16"], default="16:9")
-    ap.add_argument("--fps", type=int, default=15)
+    ap.add_argument("--fps", type=int, default=24)
     ap.add_argument("--preview-only", action="store_true", help="Stop after generating preview_grid.png")
     ap.add_argument("--beat", type=int, default=None, help="Re-render only this beat index in preview mode and refresh preview_grid.png")
     ap.add_argument("--publish-notes", action="store_true", help="Only generate publish_notes.md and exit")
