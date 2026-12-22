@@ -55,3 +55,9 @@ class RenderSafety(unittest.TestCase):
         from render_safety import check_lines
         with self.assertRaises(ValueError):
             check_lines([{"text":"new"}],[{"text":"old","start":0,"end":1}],1)
+
+class Publish(unittest.TestCase):
+    def test_chapters(self):
+        from publish_kit import chapters
+        self.assertEqual(chapters([{"seconds":1,"label":"A"}]*3,60),[])
+        self.assertEqual(chapters([{"seconds":i,"label":"A"} for i in (0,10,20)],30),["00:00 A","00:10 A","00:20 A"])
