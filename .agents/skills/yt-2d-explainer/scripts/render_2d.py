@@ -150,7 +150,7 @@ def compute_beat_durations(lines: List[Dict[str, Any]], total_duration: float) -
 
 
 def connected_schedules(beats, project, durations):
-    if not any(b.get("scene",{}).get("style")=="flat_v2_2" for b in beats):
+    if not any(b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3") for b in beats):
         return [{} for b in beats], []
     if all(b.get("id")=="art" and "text" not in b for b in beats):
         return [{e["id"]:[0,1] for e in b["scene"]["graph"].get("events",[])} for b in beats], []
@@ -160,10 +160,10 @@ def connected_schedules(beats, project, durations):
     return schedules(beats,words,durations)
 
 def caption_placements(beats):
-    return {i:b["scene"].get("caption_position","bottom") for i,b in enumerate(beats) if b.get("scene",{}).get("style")=="flat_v2_2"}
+    return {i:b["scene"].get("caption_position","bottom") for i,b in enumerate(beats) if b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3")}
 
 def connected_frame(beat, progress, schedule):
-    if beat.get("scene",{}).get("style")!="flat_v2_2": return None
+    if beat.get("scene",{}).get("style") not in ("flat_v2_2","flat_v2_3"): return None
     from scene_graph import evaluate
     return evaluate(beat["scene"],progress,schedule)
 
@@ -220,6 +220,11 @@ def render_preview_frames(
                 for j,progress in enumerate((.15,.5,.9)):
                     page.evaluate("([p,g]) => window.setProgress(p,g)",[progress,connected_frame(beat,progress,schedules[idx])])
                     page.screenshot(path=str(out_dir/f"motion_{idx:03d}_{j}.png"))
+                if beat.get("scene",{}).get("style")=="flat_v2_3":
+                    from visual_quality import event_samples
+                    for name,progress in event_samples(beat,idx,schedules[idx]):
+                        page.evaluate("([p,g]) => window.setProgress(p,g)",[progress,connected_frame(beat,progress,schedules[idx])])
+                        page.screenshot(path=str(out_dir/name))
             print(f"[preview] {frame_path.name} ({beat['visual_type']})")
 
         browser.close()
@@ -650,7 +655,7 @@ def render_animated_video(
                 page.evaluate("document.fonts.ready")
                 page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
                 for f in range(n_frames):
-                    prog = max(0,min(1,((encoded+f)/fps-elapsed)/dur)) if beat.get("scene",{}).get("style")=="flat_v2_2" else f / max(1, n_frames - 1)
+                    prog = max(0,min(1,((encoded+f)/fps-elapsed)/dur)) if beat.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3") else f / max(1, n_frames - 1)
                     page.evaluate("([p,g]) => window.setProgress(p,g)", [prog,connected_frame(beat,prog,schedules[idx])])
                     jpg_bytes = page.screenshot(type="jpeg", quality=92)
                     proc.stdin.write(jpg_bytes)
@@ -773,7 +778,7 @@ def main() -> None:
                 subprocess.run(["ffmpeg","-v","error","-y","-i",str(wav_path),"-t",str(elapsed),"-c:a","pcm_s16le",str(audio)],check=True)
                 words=[word for word in words if word["line"]<selected]
             ass=Path(temp)/"captions.ass"
-            write_ass_captions(words,ass,args.aspect,flat=beats_data.get("visual_standard") in ("flat_v2_1","flat_v2_2"),placements=caption_placements(beats))
+            write_ass_captions(words,ass,args.aspect,flat=beats_data.get("visual_standard") in ("flat_v2_1","flat_v2_2","flat_v2_3"),placements=caption_placements(beats))
             render_animated_video(beats[:selected],durations[:selected],project_dir,audio,ass,pending,args.aspect,12,draft_scale=.5)
             name="DRAFT_opening.mp4" if args.opening_preview else "DRAFT_animatic.mp4"
             os.replace(pending,renders_dir/name)
@@ -821,7 +826,7 @@ def main() -> None:
             raise SystemExit("Missing data/words.json. Run words.py first (or pass --no-captions).")
         words = json.loads(words_path.read_text(encoding="utf-8"))
         ass_path = renders_dir / "captions.ass"
-        write_ass_captions(words, ass_path, args.aspect,flat=beats_data.get("visual_standard") in ("flat_v2_1","flat_v2_2"),placements=caption_placements(beats))
+        write_ass_captions(words, ass_path, args.aspect,flat=beats_data.get("visual_standard") in ("flat_v2_1","flat_v2_2","flat_v2_3"),placements=caption_placements(beats))
 
     aspect_slug = args.aspect.replace(":", "x")
     out_mp4 = Path(args.out).resolve() if args.out else (renders_dir / f"{slug}_{aspect_slug}.mp4")

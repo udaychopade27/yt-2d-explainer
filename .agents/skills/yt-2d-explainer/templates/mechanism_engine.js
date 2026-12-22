@@ -14,6 +14,11 @@ window.drawConnections=function(camera,connectors,progress){
     path.setAttribute("fill","none");path.setAttribute("stroke",c.kind==="flow"?"#44c8d6":c.kind==="rope"?"#e7cda4":"#f4b74c");
     path.setAttribute("stroke-width",c.kind==="rope"?"7":"5");path.setAttribute("stroke-linejoin","round");path.setAttribute("stroke-linecap","round");
     if(c.kind==="flow"){path.setAttribute("stroke-dasharray","14 10");path.setAttribute("stroke-dashoffset",String(-120*progress));}
-    svg.append(path);
+    if(c.kind==="chain"){
+      path.setAttribute("stroke","#d3b77b");path.setAttribute("stroke-width","9");
+      const links=path.cloneNode();links.setAttribute("stroke","#142b3a");links.setAttribute("stroke-width","3");
+      links.setAttribute("stroke-dasharray","4 11");links.setAttribute("stroke-dashoffset",String(-c.phase));
+      svg.append(path,links);
+    } else svg.append(path);
   }
 };

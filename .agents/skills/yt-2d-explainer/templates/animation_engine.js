@@ -17,7 +17,7 @@ function apply(el,frames,t){applyValue(el,sample(frames,t));}
 window.setProgress=function(p,graph=null) {
   const t=Math.max(0,Math.min(1,Number(p)||0));
   apply(camera,scene.camera,t);
-  elements.forEach((el,i)=>{const layer=scene.layers[i];if(graph){applyValue(el,graph.values[layer.id]);}else{apply(el,layer.keyframes,t);}if(layer.rig)window.applyCharacterRig(el,layer.rig,t);});
+  elements.forEach((el,i)=>{const layer=scene.layers[i];if(graph){applyValue(el,graph.values[layer.id]);}else{apply(el,layer.keyframes,t);}if(layer.rig)window.applyCharacterRig(el,layer.rig,graph?.values[layer.id]?.rig_progress??t);});
   if(graph)window.drawConnections(camera,graph.connectors,graph.progress);
   particles.forEach(({el,x,y,phase,config,size})=>{
     const progress=(phase+t)%1;

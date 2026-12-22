@@ -5,7 +5,7 @@ from functools import lru_cache
 
 DEFAULT={"x":0,"y":0,"scale":1,"rotation":0,"opacity":1}
 RELATIONS={"attach","ground","hand","load"}
-MODELS={"lever","pulley","gear","flow","interaction","custom"}
+MODELS={"lever","pulley","gear","flow","interaction","custom","chain","orbit"}
 
 def finite(value,lo,hi):
     if type(value) not in (int,float) or not math.isfinite(value) or not lo<=value<=hi:
@@ -104,8 +104,17 @@ def validate_graph(beat, *, artwork=False):
             d1,d2=a[0]-pivot[0],b[0]-pivot[0]
             if abs(a[1]-pivot[1])>1e-6 or abs(b[1]-pivot[1])>1e-6 or d1*d2>=0 or abs(abs(d2/d1)-finite(m["ratio"],.1,100))>1e-5: raise ValueError("Lever anchors must straddle pivot at declared arm ratio")
             if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for f in beam["keyframes"]): raise ValueError("Lever demo requires fixed pivot and scale")
-        elif kind in ("pulley","gear"):
-            if set(m)!={"kind","driver","follower","ratio"} or any(m[k] not in entities for k in ("driver","follower")) or m["driver"]==m["follower"]: raise ValueError("Invalid coupled mechanism")
+        elif kind=="orbit":
+            if s.get("style")!="flat_v2_3" or set(m)!={"kind","center","body","light","radius","start_angle","sweep"} or len({m["center"],m["body"],m["light"]})!=3 or any(m[k] not in entities for k in ("center","body","light")): raise ValueError("Invalid lit orbit")
+            finite(m["radius"],1,45);finite(m["start_angle"],-360,360);finite(m["sweep"],-360,360)
+            body=layers[m["body"]]
+            if not m["sweep"] or body["id"] not in driven or any(layers[m[k]]["id"] in links for k in ("center","body","light")): raise ValueError("Orbit requires independent driven body")
+            if any(sample(layers[m[k]]["keyframes"],t)!=sample(layers[m[k]]["keyframes"],0) for k in ("center","light") for t in (.25,.5,.75,1)): raise ValueError("Orbit center and light must stay fixed")
+            if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for f in body["keyframes"]): raise ValueError("Orbit uses angle track, not free translation")
+            if body["keyframes"][0].get("rotation",0)!=0 or body["keyframes"][-1].get("rotation",0)!=m["sweep"]: raise ValueError("Orbit angle track must match sweep")
+            if body.get("library_asset")!="prop/lit_sphere": raise ValueError("Orbit requires sun-facing lit sphere asset")
+        elif kind in ("pulley","gear","chain"):
+            if set(m)!=({"kind","driver","follower","ratio","driver_teeth","follower_teeth"} if kind=="chain" else {"kind","driver","follower","ratio"}) or any(m[k] not in entities for k in ("driver","follower")) or m["driver"]==m["follower"]: raise ValueError("Invalid coupled mechanism")
             ratio=finite(m["ratio"],-100,100)
             if not ratio: raise ValueError("Nonzero ratio required")
             a,b=(layers[m[k]] for k in ("driver","follower"))
@@ -115,6 +124,16 @@ def validate_graph(beat, *, artwork=False):
             ea=[e["id"] for e in events if a["id"] in e["layers"]]; eb=[e["id"] for e in events if b["id"] in e["layers"]]
             if ea!=eb or not ea: raise ValueError("Coupled tracks must share narration event")
             if [f["t"] for f in a["keyframes"]]!=[f["t"] for f in b["keyframes"]]: raise ValueError("Coupled tracks require identical keyframe times")
+            if kind=="chain":
+                if s.get("style")!="flat_v2_3" or ratio<=0: raise ValueError("Uncrossed chain requires positive ratio")
+                na,nb=m["driver_teeth"],m["follower_teeth"]
+                if any(type(n) is not int or not 8<=n<=80 for n in (na,nb)) or abs(ratio-na/nb)>1e-6: raise ValueError("Chain ratio must match tooth counts")
+                from svg_factory import prop
+                if any(l.get("svg")!=prop("sprocket",teeth=n) for l,n in ((a,na),(b,nb))): raise ValueError("Chain requires tooth-count-specific sprocket art")
+                radius_a,radius_b=(_chain_radius(l,stage_size(s["aspect"])) for l in (a,b))
+                if abs(radius_a/radius_b-ratio)>.005: raise ValueError("Sprocket pitch radii must match tooth ratio")
+                if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for l in (a,b) for f in l["keyframes"]): raise ValueError("Chain axes must remain fixed")
+                chain_points(a,b,DEFAULT,DEFAULT,stage_size(s["aspect"]))
             if kind=="gear" and ratio>=0: raise ValueError("External gear pair requires opposite rotation")
             if len({f.get(channel,0) for f in a["keyframes"]})<2: raise ValueError("Coupled model must move in its declared channel")
             times=sorted({f["t"] for l in (a,b) for f in l["keyframes"]})
@@ -169,6 +188,21 @@ def pose_point(layer,v,anchor,size,outer=False):
     a=math.radians(v["rotation"])
     return (ox+v["x"]*W/100+dx*math.cos(a)-dy*math.sin(a),oy+v["y"]*H/100+dx*math.sin(a)+dy*math.cos(a))
 
+def _chain_radius(layer,size):
+    return art_box(layer,size)[2]*.40
+
+def chain_points(a,b,av,bv,size):
+    # Tangent runs and wrapped arcs of an ideal uncrossed chain.
+    ca=pose_point(a,av,[50,50],size);cb=pose_point(b,bv,[50,50],size)
+    ra,rb=_chain_radius(a,size),_chain_radius(b,size)
+    d=math.dist(ca,cb)
+    if d<=ra+rb: raise ValueError("Chain sprockets overlap")
+    theta=math.atan2(cb[1]-ca[1],cb[0]-ca[0]);alpha=math.acos((ra-rb)/d)
+    def arc(c,r,lo,hi):
+        return [(c[0]+r*math.cos(lo+(hi-lo)*i/24),c[1]+r*math.sin(lo+(hi-lo)*i/24)) for i in range(25)]
+    pts=arc(ca,ra,theta+alpha,theta+2*math.pi-alpha)+arc(cb,rb,theta-alpha,theta+alpha)
+    return pts+[pts[0]]
+
 def evaluate(scene,t,schedule):
     size=stage_size(scene["aspect"]); W,H=size
     layers={l["id"]:l for l in scene["layers"]};g=scene["graph"]
@@ -186,10 +220,26 @@ def evaluate(scene,t,schedule):
             if r["inherit_rotation"]:v["rotation"]+=pv["rotation"]
             a=pose_point(l,v,r["child_anchor"],size);b=pose_point(p,pv,r["parent_anchor"],size)
             v["x"]+=(b[0]-a[0])*100/W;v["y"]+=(b[1]-a[1])*100/H
+        if scene.get("style")=="flat_v2_3": v["rig_progress"]=u
         v["origin"]=pivot_css(l,size)
         values[lid]=v;return v
     for lid in layers:visit(lid)
+    for m in g.get("models",[]):
+        if m["kind"]!="orbit": continue
+        lid=m["body"]; body=layers[lid];v=values[lid]
+        center=pose_point(layers[m["center"]],values[m["center"]],[50,50],size)
+        light=pose_point(layers[m["light"]],values[m["light"]],[50,50],size)
+        angle=math.radians(m["start_angle"]+v["rotation"]);radius=m["radius"]*min(size)/100
+        target=(center[0]+radius*math.cos(angle),center[1]+radius*math.sin(angle))
+        v["rotation"]=math.degrees(math.atan2(light[1]-target[1],light[0]-target[0]))-180
+        actual=pose_point(body,v,[50,50],size)
+        v["x"]+=(target[0]-actual[0])*100/W;v["y"]+=(target[1]-actual[1])*100/H
     connectors=[{"kind":c["kind"],"points":[pose_point(layers[p["layer"]],values[p["layer"]],p["anchor"],size) for p in c["points"]]} for c in g.get("connectors",[])]
+    for m in g.get("models",[]):
+        if m["kind"]=="chain":
+            a,b=m["driver"],m["follower"]
+            connectors.append({"kind":"chain","points":chain_points(layers[a],layers[b],values[a],values[b],size),
+                "phase":values[a]["rotation"]*math.pi/180*_chain_radius(layers[a],size)})
     return {"values":values,"connectors":connectors,"progress":t}
 
 def subject_bounds(scene,t,schedule):

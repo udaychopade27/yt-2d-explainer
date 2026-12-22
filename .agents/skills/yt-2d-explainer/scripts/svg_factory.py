@@ -36,8 +36,22 @@ def character(expression="neutral", outfit="cyan",pose="stand",theme="classic"):
     if theme=="editorial": art=art.replace('stroke-width="4"','stroke-width="2.5"',1).replace('fill="#f5dfbc"','fill="#eac49e"').replace('stroke="#f5dfbc"','stroke="#eac49e"')
     return art
 
-def prop(name):
+def prop(name,teeth=None):
+    if name=="sprocket":
+        import math
+        if teeth is None: teeth=24
+        if type(teeth) is not int or not 8<=teeth<=80: raise ValueError("Sprocket teeth must be 8..80")
+        points=[]
+        for i in range(teeth):
+            for fraction,r in ((0,37),(.20,44),(.65,44),(.85,37)):
+                a=2*math.pi*(i+fraction)/teeth
+                points.append(f"{50+r*math.cos(a):.4f},{50+r*math.sin(a):.4f}")
+        return wrap(f'<polygon points="{" ".join(points)}" fill="#e4b45f" stroke="#142b3a" stroke-width=".8"/><ellipse cx="50" cy="50" rx="29" ry="29" fill="#3a596b"/><path d="M50 22V78M22 50H78" stroke="#93b5ba" stroke-width="3"/><ellipse cx="50" cy="50" rx="8" ry="8" fill="#142b3a"/>')
+    if teeth is not None: raise ValueError("Teeth option only applies to sprockets")
+
     bodies={
+    "brass_weight":'<path d="M37 23 V15 Q50 3 63 15 V23" stroke="#aa742a" stroke-width="5" fill="none"/><path d="M25 24 H75 L91 91 H9Z" fill="#e9b456" stroke="#8e6028" stroke-width="3"/><path d="M30 29 H48 L38 85 H17Z" fill="#ffe1a0"/>',
+    "lit_sphere":'<ellipse cx="50" cy="50" rx="46" ry="46" fill="#26394f" stroke="#8ba3b6" stroke-width="1"/><path d="M50 4 A46 46 0 0 0 50 96Z" fill="#ece3ca"/><ellipse cx="26" cy="42" rx="8" ry="7" fill="#c8c1af"/>',
     "beam":'<path d="M2 44 H98 V56 H2Z" fill="#c99559" stroke="#102334" stroke-width="2"/><path d="M7 48 H93 M10 53 H90" stroke="#f5dfbc" stroke-width="1"/>',
     "fulcrum":'<path d="M8 93 L50 8 L92 93Z" fill="#e6ad4c" stroke="#102334" stroke-width="3"/><path d="M50 8 L50 93 H92Z" fill="#b9823a"/>',
     "load":'<path d="M12 30 L30 12 H73 L91 35 V92 H9Z" fill="#63798b" stroke="#102334" stroke-width="3"/><path d="M30 12 L45 38 L30 92 H9 L12 30Z" fill="#435a70"/>',

@@ -136,7 +136,11 @@ class Connected(unittest.TestCase):
         import shutil
         from packaging import render_variants,audit_exports
         from thumbnail_quality import compose
-        font=Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+        import os
+        candidates=[Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+                    Path(os.environ.get("WINDIR","C:/Windows"))/"Fonts/arialbd.ttf",
+                    Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf")]
+        font=next((p for p in candidates if p.is_file()),candidates[0])
         if not font.exists(): self.skipTest("Fixture font unavailable")
         with tempfile.TemporaryDirectory() as t:
             p=Path(t);shutil.copyfile(font,p/"font.ttf")

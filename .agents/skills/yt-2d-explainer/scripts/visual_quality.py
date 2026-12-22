@@ -17,6 +17,16 @@ def detail(im):
 def frame_names(count):
     return [f"motion_{i:03d}_{j}.png" for i in range(count) for j in range(3)]
 
+def event_samples(beat,index,schedule):
+    for j,e in enumerate(beat["scene"]["graph"].get("events",[])):
+        a,b=schedule[e["id"]]
+        for k,t in enumerate((max(0,a-.015),(a+b)/2,min(1,b+.015))):
+            yield f"event_{index:03d}_{j:02d}_{k}.png",t
+
+def event_evidence(beats,folder,windows):
+    return {name:{"sha256":sha(Path(folder)/name),"progress":t} for i,b in enumerate(beats)
+            if b.get("scene",{}).get("style")=="flat_v2_3" for name,t in event_samples(b,i,windows[i])}
+
 def motion_report(beats, folder):
     folder=Path(folder)
     files=frame_names(len(beats))
@@ -40,10 +50,12 @@ def motion_report(beats, folder):
 
 def write_motion(beats,folder,key,project=None,aspect=None):
     report=motion_report(beats,folder)
-    if any(b.get("scene",{}).get("style")=="flat_v2_2" for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3") for b in beats):
         from connected_quality import report as connected_report
         report["connected"]=connected_report(beats,project,aspect)
         report["blocked"].extend(report["connected"]["blocked"]);report["warnings"].extend(report["connected"]["warnings"])
+    if any(b.get("scene",{}).get("style")=="flat_v2_3" for b in beats):
+        report["event_samples"]=event_evidence(beats,folder,report["connected"]["event_windows"])
     save(Path(folder)/"motion_manifest.json",{"key":key,**report})
     return report
 
@@ -55,10 +67,12 @@ def audit_visual(episode,project,key):
         except (ValueError,OSError,TypeError) as exc: issues.append(f"{b['id']}: {exc}")
     saved=load(folder/"motion_manifest.json")
     report=motion_report(episode["beats"],folder)
-    if episode.get("visual_standard")=="flat_v2_2":
+    if episode.get("visual_standard") in ("flat_v2_2","flat_v2_3"):
         from connected_quality import report as connected_report
         report["connected"]=connected_report(episode["beats"],project,episode["aspect"])
         report["blocked"].extend(report["connected"]["blocked"]);report["warnings"].extend(report["connected"]["warnings"])
+    if episode.get("visual_standard")=="flat_v2_3":
+        report["event_samples"]=event_evidence(episode["beats"],folder,report["connected"]["event_windows"])
     if saved!={"key":key,**report}: issues.append("Motion preview stale or changed")
     issues.extend(report["blocked"])
     review=load(project/"growth_v2/visual_review.json")
@@ -67,9 +81,21 @@ def audit_visual(episode,project,key):
     if not isinstance(review.get("reviewer"),str) or not review["reviewer"].strip(): issues.append("Visual reviewer required")
     for k in ("approved","storytelling","meaningful_motion","caption_safe","continuity","factual_visuals","thumbnail_promise","mobile_readability"):
         if review.get(k) is not True: issues.append(f"Missing visual approval: {k}")
-    if episode.get("visual_standard")=="flat_v2_2":
+    if episode.get("visual_standard") in ("flat_v2_2","flat_v2_3"):
         for k in ("script_action_match","object_contact","mechanism_accuracy","captioned_playback","mobile_thumbnail_review"):
             if review.get(k) is not True: issues.append(f"Missing connected visual approval: {k}")
+    if episode.get("visual_standard")=="flat_v2_3":
+        animatic=project/"renders/DRAFT_animatic.mp4"
+        if not animatic.is_file() or review.get("animatic_sha256")!=sha(animatic):
+            issues.append("Review exact full captioned draft animatic")
+        else:
+            from media_validation import audio_duration, probe
+            duration=audio_duration(project/"data/narration.wav")
+            if abs(float(probe(animatic)["format"]["duration"])-duration)>.25: issues.append("Animatic duration does not cover full narration")
+        reviews=review.get("beat_reviews",{})
+        expected={b["id"] for b in episode["beats"]}
+        if not isinstance(reviews,dict) or set(reviews)!=expected or any(not isinstance(v,dict) or v.get("approved") is not True or not isinstance(v.get("notes"),str) or not v["notes"].strip() for v in reviews.values()):
+            issues.append("Require explicit semantic and creative review notes per narration beat")
     if report["warnings"] and (not isinstance(review.get("warning_resolution"),str) or not review["warning_resolution"].strip()):
         issues.append("Resolve motion/composition warnings in visual review")
     return issues

@@ -24,7 +24,7 @@ def structural_warnings(beats):
     warnings=[]; previous=None; run=0
     for beat in beats:
         s=beat.get("scene",{})
-        if s.get("style") not in ("flat_v2_1","flat_v2_2"): continue
+        if s.get("style") not in ("flat_v2_1","flat_v2_2","flat_v2_3"): continue
         bg=tuple(digest(l.get("svg",l.get("asset",""))) for l in s["layers"] if l["role"]=="background")
         signature=(bg,s["shot"]) if s["style"]=="flat_v2_1" else (bg,tuple((tuple(l["box"]),l.get("library_asset",l["id"])) for l in s["layers"] if l["role"]=="subject"),digest(s["camera"]))
         run=run+1 if signature==previous else 1; previous=signature
