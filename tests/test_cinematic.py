@@ -39,6 +39,15 @@ class Cinematic(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError): validate(episode(b))
         e.pop("render_profile")
         with self.assertRaises(ValueError): validate(e)
+    def test_particles_only_effects(self):
+        b=fixture()
+        layer={"id":"bubbles","kind":"particles","role":"effect","box":[0,0,100,100],"keyframes":[{"t":0},{"t":1}],
+               "particles":{"count":12,"seed":42,"color":"#38bdf8","size":1,"dx":0,"dy":-40},"pivot":[20,50]}
+        b["scene"]["layers"].append(layer); validate_scene(b)
+        layer["particles"]["count"]=81
+        with self.assertRaises(ValueError): validate_scene(b)
+        layer["particles"]["count"]=12;layer["role"]="subject"
+        with self.assertRaises(ValueError): validate_scene(b)
     def test_assets_and_fingerprints(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp); b=fixture(); l=b["scene"]["layers"][0]; l.update(kind="image",asset="art.png"); l.pop("svg")

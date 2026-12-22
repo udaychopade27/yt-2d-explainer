@@ -42,7 +42,7 @@ class MediaSmoke(unittest.TestCase):
     @unittest.skipUnless(os.getenv("RUN_RENDER_SMOKE")=="1","Explicit browser smoke only")
     def test_cinematic_motion_both_aspects(self):
         from test_cinematic import fixture, artwork
-        from render_2d import render_animated_video, render_preview_frames
+        from render_2d import render_animated_video, render_preview_frames, write_ass_captions
         from visual_quality import motion_report
         from release_manifest import sha
         with tempfile.TemporaryDirectory() as t:
@@ -52,6 +52,8 @@ class MediaSmoke(unittest.TestCase):
             beat=fixture()
             artwork(p/"art.png",0)
             beat["scene"]["layers"].insert(0,{"id":"background","role":"background","kind":"image","asset":"art.png","box":[0,0,100,100],"keyframes":[{"t":0},{"t":1}]})
+            beat["scene"]["layers"].append({"id":"bubbles","kind":"particles","role":"effect","box":[0,0,100,100],
+                "keyframes":[{"t":0},{"t":1}],"particles":{"count":15,"seed":42,"color":"#38bdf8","size":2,"dx":-15,"dy":-35}})
             for aspect in ("16:9","9:16"):
                 with self.subTest(aspect=aspect):
                     folder=p/aspect.replace(":","x")
@@ -63,5 +65,13 @@ class MediaSmoke(unittest.TestCase):
                     render_preview_frames([beat],p,folder,aspect,durations=[.5])
                     self.assertEqual(first,sha(folder/"motion_000_1.png"))
                     out=p/"cinematic.mp4"
-                    render_animated_video([beat],[.5],p,wav,None,out,aspect,24)
+                    ass=p/"captions.ass"
+                    write_ass_captions([{"line":0,"w":"Lever","s":0,"e":.4}],ass,aspect)
+                    render_animated_video([beat],[.5],p,wav,ass,out,aspect,24)
                     verify_video(out,aspect,24,.5)
+                    draft=p/"draft.mp4"
+                    render_animated_video([beat],[.5],p,wav,ass,draft,aspect,12,draft_scale=.5)
+                    from media_validation import probe
+                    stream=next(s for s in probe(draft)["streams"] if s["codec_type"]=="video")
+                    self.assertEqual((stream["width"],stream["height"]),(960,540) if aspect=="16:9" else (540,960))
+                    self.assertEqual(stream["avg_frame_rate"],"12/1")

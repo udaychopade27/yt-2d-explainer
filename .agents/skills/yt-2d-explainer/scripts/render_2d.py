@@ -652,6 +652,7 @@ def main() -> None:
     ap.add_argument("--thumbnail", action="store_true", help="Only generate renders/thumbnail_16x9.png and exit")
     ap.add_argument("--sync-script", action="store_true", help="Only generate script.json from beats.json and exit")
     ap.add_argument("--no-captions", action="store_true", help="Skip burning captions into final MP4")
+    ap.add_argument("--opening-preview", action="store_true", help="With --animatic, render initial whole beats through approximately 20 seconds")
     ap.add_argument("--animatic", action="store_true", help="Cinematic unapproved low-resolution narration preview (not for publication)")
     ap.add_argument("--out", help="Optional output MP4 path")
     args = ap.parse_args()
@@ -663,6 +664,7 @@ def main() -> None:
 
     beats_data = json.loads(beats_path.read_text(encoding="utf-8"))
     cinematic = args.v2 and beats_data.get("render_profile")=="cinematic_v2"
+    if args.opening_preview and not args.animatic: raise SystemExit("--opening-preview requires --animatic")
     if args.animatic and (not cinematic or args.preview_only or args.sync_script or args.beat is not None or args.thumbnail or args.publish_notes or args.out):
         raise SystemExit("--animatic requires cinematic V2 only; fixed draft output")
     if args.v2:
@@ -725,9 +727,24 @@ def main() -> None:
         import tempfile
         with tempfile.TemporaryDirectory(dir=renders_dir) as temp:
             pending=Path(temp)/"animatic.mp4"
-            render_animated_video(beats,durations,project_dir,wav_path,None,pending,args.aspect,12,draft_scale=.5)
-            os.replace(pending,renders_dir/"DRAFT_animatic.mp4")
-        print("Unapproved draft only: renders/DRAFT_animatic.mp4")
+            from media_validation import check_words
+            words=load(words_path)
+            check_words(lines,words)
+            selected=len(beats); audio=wav_path
+            if args.opening_preview:
+                elapsed=0
+                for selected,d in enumerate(durations,1):
+                    elapsed+=d
+                    if elapsed>=20: break
+                audio=Path(temp)/"opening.wav"
+                subprocess.run(["ffmpeg","-v","error","-y","-i",str(wav_path),"-t",str(elapsed),"-c:a","pcm_s16le",str(audio)],check=True)
+                words=[word for word in words if word["line"]<selected]
+            ass=Path(temp)/"captions.ass"
+            write_ass_captions(words,ass,args.aspect)
+            render_animated_video(beats[:selected],durations[:selected],project_dir,audio,ass,pending,args.aspect,12,draft_scale=.5)
+            name="DRAFT_opening.mp4" if args.opening_preview else "DRAFT_animatic.mp4"
+            os.replace(pending,renders_dir/name)
+        print(f"Unapproved draft only: renders/{name}")
         return
     beats_dir = renders_dir / ("beats_" + args.aspect.replace(":", "x"))
     key = preview_key(beats, project_dir, args.aspect, TEMPLATE_HTML)

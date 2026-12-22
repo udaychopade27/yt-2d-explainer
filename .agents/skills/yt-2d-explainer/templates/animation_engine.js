@@ -1,5 +1,5 @@
 "use strict";
-let scene, elements=[];
+let scene, elements=[], particles=[];
 const camera=document.getElementById("camera"), stage=document.getElementById("stage");
 function sample(frames,t) {
   const i=Math.max(1, frames.findIndex(f=>f.t>=t));
@@ -17,14 +17,31 @@ window.setProgress=function(p) {
   const t=Math.max(0,Math.min(1,Number(p)||0));
   apply(camera,scene.camera,t);
   elements.forEach((el,i)=>apply(el,scene.layers[i].keyframes,t));
+  particles.forEach(({el,x,y,phase,config,size})=>{
+    const progress=(phase+t)%1;
+    const wrap=v=>((v%100)+100)%100;
+    el.style.left=wrap(x+config.dx*progress)+"%";
+    el.style.top=wrap(y+config.dy*progress)+"%";
+    el.style.opacity=String(.2+.55*Math.sin(Math.PI*progress));
+  });
   stage.style.opacity=scene.transition==="fade"?Math.min(1,t/.08):1;
 };
 window.renderBeat=function(beat,meta) {
-  scene=beat.scene; camera.replaceChildren(); elements=[];
+  scene=beat.scene; camera.replaceChildren(); elements=[]; particles=[];
   for (const l of scene.layers) {
     const el=document.createElement("div"); el.className="layer";
     const [x,y,w,h]=l.box; Object.assign(el.style,{left:x+"%",top:y+"%",width:w+"%",height:h+"%"});
-    if(l.kind==="image") { const img=document.createElement("img"); img.src=l.url; img.alt=""; if(l.role==="background") img.style.objectFit="cover"; el.append(img); }
+    const pivot=l.pivot??[50,50];el.style.transformOrigin=pivot[0]+"% "+pivot[1]+"%";
+    if(l.kind==="particles"){
+      let state=l.particles.seed>>>0;
+      const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+      for(let i=0;i<l.particles.count;i++){
+        const dot=document.createElement("span"); const size=l.particles.size*(.5+random()*.5);
+        Object.assign(dot.style,{position:"absolute",width:size+"%",aspectRatio:"1",borderRadius:"50%",background:l.particles.color,pointerEvents:"none"});
+        el.append(dot); particles.push({el:dot,x:random()*100,y:random()*100,phase:random(),config:l.particles,size});
+      }
+    }
+    else if(l.kind==="image") { const img=document.createElement("img"); img.src=l.url; img.alt=""; if(l.role==="background") img.style.objectFit="cover"; el.append(img); }
     else {const parsed=new DOMParser().parseFromString(l.svg,"image/svg+xml"); if(parsed.querySelector("parsererror"))throw Error("Invalid SVG"); const node=document.importNode(parsed.documentElement,true); if(node.localName!=="svg")throw Error("Expected SVG"); if(!node.namespaceURI)throw Error("SVG namespace required"); el.append(node);}
     camera.append(el); elements.push(el);
   }

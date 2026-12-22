@@ -64,6 +64,9 @@ def validate_scene(beat, root=None):
         if role=="subject":
             subjects+=1
             if w*h<500: raise ValueError("Subject too small for cinematic scene")
+        pivot=layer.get("pivot",[50,50])
+        if not isinstance(pivot,list) or len(pivot)!=2: raise ValueError("Invalid layer pivot")
+        for val in pivot: number(val,0,100)
         kind=layer.get("kind")
         if kind=="image":
             path=required_text(layer,"asset")
@@ -78,6 +81,14 @@ def validate_scene(beat, root=None):
                         raise ValueError("Blank or low-detail asset")
         elif kind=="svg":
             svg_subject(required_text(layer,"svg"))
+        elif kind=="particles":
+            if role!="effect": raise ValueError("Particles may only be effects, not primary subjects")
+            effect=layer.get("particles")
+            if not isinstance(effect,dict) or set(effect)!={"count","seed","color","size","dx","dy"}: raise ValueError("Invalid particle parameters")
+            if type(effect["count"]) is not int or not 1<=effect["count"]<=80 or type(effect["seed"]) is not int or not 0<=effect["seed"]<=2**32-1: raise ValueError("Invalid particle count or seed")
+            import re
+            if not isinstance(effect["color"],str) or not re.fullmatch(r"#[0-9a-fA-F]{6}",effect["color"]): raise ValueError("Particle color must be hex")
+            number(effect["size"],.3,8); number(effect["dx"],-100,100); number(effect["dy"],-100,100)
         else: raise ValueError("Unsupported layer kind")
         keyframes(layer.get("keyframes"))
     if not subjects: raise ValueError("Require visible physical subject")
