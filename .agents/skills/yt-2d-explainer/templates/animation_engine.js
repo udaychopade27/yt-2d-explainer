@@ -19,6 +19,17 @@ window.setProgress=function(p,graph=null) {
   apply(camera,scene.camera,t);
   elements.forEach((el,i)=>{const layer=scene.layers[i];if(graph){applyValue(el,graph.values[layer.id]);}else{apply(el,layer.keyframes,t);}if(layer.rig)window.applyCharacterRig(el,layer.rig,graph?.values[layer.id]?.rig_progress??t);});
   if(graph)window.drawConnections(camera,graph.connectors,graph.progress);
+  if(scene.style==="flat_v2_3_2"&&graph?.parts){
+    for(const tr of graph.parts){
+      const i=scene.layers.findIndex(l=>tr.part.startsWith(l.id+":"));
+      const part=tr.part.slice(scene.layers[i].id.length+1);
+      const n=[...elements[i].querySelectorAll("[data-visual-part]")].find(x=>x.getAttribute("data-visual-part")===part);
+      if(!n)throw Error("Missing animated part");
+      if(!n.hasAttribute("data-base-transform")) n.setAttribute("data-base-transform",n.getAttribute("transform")||"");
+      n.setAttribute("transform",tr.transform+" "+n.getAttribute("data-base-transform"));
+      if(tr.opacity!==null)n.style.opacity=String(tr.opacity);
+    }
+  }
   particles.forEach(({el,x,y,phase,config,size})=>{
     const progress=(phase+t)%1;
     const wrap=v=>((v%100)+100)%100;

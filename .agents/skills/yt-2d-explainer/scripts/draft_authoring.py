@@ -39,6 +39,7 @@ def draft(research, fmt, seconds, question, payoff_claim, *, next_lesson=None, w
         b["visual_brief"]["connected_plan"]={"required_entities":"Author subject layer IDs and meanings","events":"Quote a unique phrase in the final narration, describe action and observable result","relationships":"Specify contact anchors or explain static staging","framing":"Plan native aspect and caption placement"}
         b["visual_brief"]["visual_intent_v2_3"]=__import__("visual_intent").brief()
         b["visual_brief"]["visual_contract_v2_3_1"]=__import__("visual_contract").brief()
+        b["visual_brief"]["semantic_plan_v2_3_2"]=__import__("semantic_plan").brief()
     payoff=next(b for b in beats if b["role"]=="payoff")
     count=sum(len(b["text"].split()) for b in beats)
     estimate=round(count*60/words_per_minute,1)
@@ -60,7 +61,7 @@ def materialize(draft_data, research, assignments):
     if not isinstance(mapping,dict) or set(mapping)!={b["id"] for b in draft_data["beats"]}:
         raise ValueError("One explicit authored visual and narration mapping per draft beat required")
     standard=assignments.get("visual_standard")
-    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1"): raise ValueError("Unknown visual standard")
+    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2"): raise ValueError("Unknown visual standard")
     beats=[]
     for b in draft_data["beats"]:
         a=mapping[b["id"]]
@@ -79,10 +80,16 @@ def materialize(draft_data, research, assignments):
         out={"id":b["id"],"role":b["role"],"text":text,"claim_ids":b["claim_ids"],"visual_type":visual,key:payload}
         if "editorial_exception" in b: out["editorial_exception"]=b["editorial_exception"]
         beats.append(out)
+    if standard=="flat_v2_3_2":
+        from semantic_plan import lock_plan
+        plans=lock_plan(beats,assignments.get("semantic_plan"))
+        for b in beats:
+            b["scene"]["semantic_plan"]=plans[b["id"]];b["scene"]["semantic_plan_sha256"]=digest(plans[b["id"]])
     episode=validate({"schema_version":2,"topic":draft_data["topic"],"format":draft_data["format"],"aspect":draft_data["aspect"],
                       "target_seconds":draft_data["target_seconds"],"beats":beats,
                       **({"render_profile":"cinematic_v2"} if any(b["visual_type"]=="CINEMATIC" for b in beats) else {}),
                       **({"visual_standard":standard} if standard else {}),
+                      **({"semantic_author":required_text(assignments,"semantic_author")} if standard=="flat_v2_3_2" else {}),
                       "open_loops":assignments.get("open_loops",draft_data["open_loops"]),
                       "draft_sha256":digest(draft_data),"authoring_status":"draft_requires_review"})
     from retention_v2 import audit_retention

@@ -1,0 +1,56 @@
+"""Fail-closed independent review, reusable across topics; never generates approvals."""
+from pathlib import Path
+from episode_schema import digest, load
+from release_manifest import sha
+
+def reuse_issues(beats):
+    seen={}; issues=[]
+    for b in beats:
+        s=b.get("scene",{})
+        if s.get("style")!="flat_v2_3_2":continue
+        p=s["semantic_plan"]
+        # Ignore layer IDs, placement and cosmetic camera motion.
+        art=digest(sorted(l.get("svg",l.get("asset","")) for l in s["layers"] if l["role"]=="subject"))
+        behavior=digest([(t["kind"],t["parameters"]) for t in s["behaviors"]])
+        key=(art,behavior)
+        if key in seen and not p["reuse_reason"].strip():
+            issues.append(f"{b['id']}: reused foreground and behavior from {seen[key]} without editorial rationale")
+        seen[key]=b["id"]
+    return issues
+
+def audit(episode,project,folder,report):
+    r=load(Path(project)/"growth_v2/creative_review.json")
+    animatic=Path(project)/"renders/DRAFT_animatic.mp4"
+    if r.get("episode_sha256")!=digest(episode) or r.get("animatic_sha256")!=sha(animatic) or r.get("motion_manifest_sha256")!=sha(Path(folder)/"motion_manifest.json"):
+        return ["Independent creative review stale"]
+    if not isinstance(r.get("reviewer"),str) or not r["reviewer"].strip() or r["reviewer"].strip().casefold()==episode["semantic_author"].strip().casefold():
+        return ["Independent reviewer identity required"]
+    issues=[]; reviews=r.get("clauses",{}); expected={}
+    for i,b in enumerate(episode["beats"]):
+        for c in b["scene"]["semantic_plan"]["clauses"]: expected[b["id"]+":"+c["id"]]=(i,c)
+    if not isinstance(reviews,dict) or set(reviews)!=set(expected):return ["Review every rendered narration clause"]
+    for key,(i,c) in expected.items():
+        v=reviews[key]
+        if not isinstance(v,dict) or not all(v.get(k) is True for k in ("entities","action","result","factual","appealing")) or not isinstance(v.get("notes"),str) or not v["notes"].strip():
+            issues.append(key+": semantic/creative review incomplete");continue
+        if type(v.get("progress")) not in (float,int) or not 0<=v["progress"]<=1:issues.append(key+": exact beat playback location required")
+        elif c["behavior"]!="static":
+            tr=next(t for t in episode["beats"][i]["scene"]["behaviors"] if t["clause"]==c["id"])
+            a,z=report["connected"]["event_windows"][i][tr["event"]]
+            if not a<=v["progress"]<=min(1,z+.1):issues.append(key+": reviewed timestamp is outside actual action window")
+    resolved=r.get("warnings",{})
+    if not isinstance(resolved,dict) or set(resolved)!=set(report["warnings"]) or any(not isinstance(x,str) or not x.strip() for x in resolved.values()):
+        issues.append("Resolve every distinct warning individually")
+    if r.get("thumbnail_concepts_distinct") is not True or r.get("quantities_reviewed") is not True or r.get("full_playback") is not True:issues.append("Review full playback, quantities and distinct thumbnail concepts")
+    return issues
+
+def correction(previous,current,attempt):
+    """Guard bounded scene-only correction; no implicit approval or script rewrite."""
+    if type(attempt) is not int or not 1<=attempt<=3:raise ValueError("Correction budget exhausted; human decision required")
+    def locked(ep):return {**ep,"beats":[{k:v for k,v in b.items() if k!="scene"} for b in ep["beats"]]}
+    if digest(locked(previous))!=digest(locked(current)):raise ValueError("Correction must preserve locked script and episode metadata")
+    affected=[b["id"] for a,b in zip(previous["beats"],current["beats"]) if digest(a["scene"])!=digest(b["scene"])]
+    if not affected:raise ValueError("Correction changed no scene")
+    for a,b in zip(previous["beats"],current["beats"]):
+        if a["scene"]["semantic_plan_sha256"]!=b["scene"]["semantic_plan_sha256"]:raise ValueError("Correction must preserve independently locked semantic plan")
+    return {"attempt":attempt,"before":digest(previous),"after":digest(current),"affected":affected,"status":"requires_fresh_review"}

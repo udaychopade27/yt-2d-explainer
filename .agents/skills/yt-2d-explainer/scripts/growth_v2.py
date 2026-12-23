@@ -41,10 +41,10 @@ def audit(project, episode):
     def packaging():
         variants = load(base/"packaging.json")
         issues=audit_variants(variants)
-        if not issues and episode.get("visual_standard")=="flat_v2_3_1":
+        if not issues and episode.get("visual_standard") in ("flat_v2_3_1","flat_v2_3_2"):
             from thumbnail_quality import audit_v231_art
-            issues=audit_v231_art(variants,project)
-        return issues or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2",connected=episode.get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"))
+            issues=audit_v231_art(variants,project,episode.get("visual_standard"))
+        return issues or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2",connected=episode.get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2"))
     def media():
         duration,_=audio_inputs(episode,project)
         from publish_kit import chapters
@@ -90,6 +90,9 @@ def main():
     parser.add_argument("--scene-retention",type=Path,help="Normalized measured retention JSON")
     parser.add_argument("--asset-inventory",action="store_true",help="Read-only cinematic asset inventory")
     parser.add_argument("--storyboard",action="store_true",help="Plan cinematic shots from canonical episode; no assets purchased")
+    parser.add_argument("--check-correction",type=Path,help="Check revised episode against prior canonical script")
+    parser.add_argument("--attempt",type=int,default=1)
+    parser.add_argument("--semantic-brief",action="store_true",help="Read-only locked script and independent semantic plan instructions")
     parser.add_argument("--outline",action="store_true")
     parser.add_argument("--draft-script",action="store_true")
     parser.add_argument("--next-lesson")
@@ -105,6 +108,16 @@ def main():
     args = parser.parse_args()
     target = args.project / "growth_v2" / "episode.json"
     try:
+        if args.check_correction:
+            from creative_review import correction
+            print(json.dumps(correction(validate(load(target)),validate(load(args.check_correction)),args.attempt),indent=2))
+            return
+        if args.semantic_brief:
+            from semantic_plan import brief
+            source=load(target if target.exists() else args.project/"growth_v2/script_draft.json")
+            locked=[(b["id"],b["text"],b["claim_ids"]) for b in source["beats"]]
+            print(json.dumps({"script_sha256":digest(locked),"script":locked,"instructions":brief()},indent=2))
+            return
         if args.evaluate_experiment:
             from experiment_evaluator import evaluate
             print(json.dumps(evaluate(load(args.evaluate_experiment)),indent=2))
@@ -156,11 +169,11 @@ def main():
                 if issues: raise SystemExit(1)
                 return
             if not args.font: raise ValueError("--font required")
-            if target.exists() and load(target).get("visual_standard")=="flat_v2_3_1":
+            if target.exists() and load(target).get("visual_standard") in ("flat_v2_3_1","flat_v2_3_2"):
                 from thumbnail_quality import audit_v231_art
-                issues=audit_variants(variants) or audit_v231_art(variants,args.project)
+                issues=audit_variants(variants) or audit_v231_art(variants,args.project,load(target).get("visual_standard"))
                 if issues: raise ValueError("; ".join(issues))
-            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2",connected=target.exists() and load(target).get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"))]))
+            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2",connected=target.exists() and load(target).get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2"))]))
             return
         if args.topics:
             from topic_discovery import rank

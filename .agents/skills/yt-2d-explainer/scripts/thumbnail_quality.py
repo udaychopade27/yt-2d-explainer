@@ -79,22 +79,31 @@ def compose(v,project,font_path, *, connected=False):
     draw.text((640,y),text,font=font,anchor="ma",fill="#f2b23e",stroke_width=6,stroke_fill="#07111f")
     return canvas
 
-def audit_v231_art(variants,project):
+def audit_v231_art(variants,project,standard=None):
     """Require validated connected art exports, not disconnected arbitrary PNGs."""
     from episode_schema import load,digest
     from release_manifest import sha
     from cinematic import validate_scene
     from visual_contract import inspect_sample,sample_times
     from pathlib import Path
-    issues=[]
+    issues=[]; past=set(); sources=set()
+    if standard=="flat_v2_3_2":
+        history=Path(project)/"growth_v2/history.json"
+        if history.exists():
+            for row in load(history).get("videos",[]):past.update(row.get("thumbnail_source_sha256",[]))
     for variant in variants:
         for rel in variant["images"]:
             try:
                 image=asset_path(project,rel)
                 proof=load(asset_path(project,str(Path(rel).with_suffix(".proof.json"))))
                 b=proof["beat"]; scene=b["scene"]; g=proof["geometry"]
-                if proof["image_sha256"]!=sha(image) or scene["style"]!="flat_v2_3_1" or g["beat_sha256"]!=digest(b):
+                if proof["image_sha256"]!=sha(image) or scene["style"] not in ("flat_v2_3_1","flat_v2_3_2") or g["beat_sha256"]!=digest(b):
                     raise ValueError("Stale art proof")
+                if standard=="flat_v2_3_2":
+                    if scene["style"]!=standard or proof.get("export_progress")!=.65:raise ValueError("V2.3.2 native art proof at export time required")
+                    h=sha(image)
+                    if h in past or h in sources:raise ValueError("Reused thumbnail source")
+                    sources.add(h)
                 validate_scene(b,project)
                 size=(1080,1920) if scene["aspect"]=="9:16" else (1920,1080)
                 schedule={e["id"]:[0,1] for e in scene["graph"].get("events",[])}

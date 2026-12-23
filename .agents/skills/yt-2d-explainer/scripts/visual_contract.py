@@ -112,7 +112,8 @@ def validate_contract(beat, artwork=False):
     if not isinstance(direction,dict) or set(direction)!={"focal","viewpoint","staging","motion","continuity"} or any(not nonempty(v) for v in direction.values()):
         raise ValueError("Author focal, viewpoint, staging, motion and continuity direction")
     coverage=c["coverage"]
-    if not isinstance(coverage,list) or (not artwork and not coverage):
+    from semantic_plan import editorial
+    if not isinstance(coverage,list) or (not artwork and not coverage and not (s.get("style")=="flat_v2_3_2" and editorial(beat))):
         raise ValueError("Require claim-to-visual coverage")
     if not artwork:
         seen=set()
@@ -140,6 +141,28 @@ BROWSER_SAMPLE = """() => {
         {box:[b.left,b.top,b.right,b.bottom].map(x=>Math.round(x*1000)/1000),visible};
     }
   });
+  if(scene.style==="flat_v2_3_2"){
+    const original=camera.style.transform;
+    try {
+      camera.style.transform="none";
+      elements.forEach((layer,i)=>{
+        for(const node of layer.querySelectorAll('[data-visual-part]')){
+          const key=scene.layers[i].id+':'+node.getAttribute('data-visual-part');
+          const b=node.getBoundingClientRect(), m=node.getScreenCTM();
+          const shapes=[node,...node.querySelectorAll('path,rect,circle,ellipse,line,polyline,polygon')].filter(n=>n.localName!=="g");
+          const painted=shapes.some(n=>{
+            const s=getComputedStyle(n);
+            return s.display!=="none"&&s.visibility!=="hidden"&&Number(s.opacity)>.05&&
+              ((s.fill!=="none"&&Number(s.fillOpacity)>.05)||(s.stroke!=="none"&&Number(s.strokeOpacity)>.05&&parseFloat(s.strokeWidth)>0));
+          });
+          out[key].neutral=[b.left,b.top,b.right,b.bottom];
+          out[key].matrix=m?[m.a,m.b,m.c,m.d,m.e,m.f]:[];
+          out[key].painted=painted;
+          if(!painted)out[key].visible=false;
+        }
+      });
+    }finally{camera.style.transform=original;}
+  }
   return out;
 }"""
 
@@ -151,6 +174,9 @@ def sample_times(scene, schedule):
         e=next((e for e in scene["graph"].get("events",[]) if l["id"] in e["layers"]),None)
         a,b=schedule[e["id"]] if e else (0,1)
         ts.update(a+(b-a)*k["t"] for k in l["keyframes"])
+    if scene.get("style")=="flat_v2_3_2":
+        from behavior_validation import extra_times
+        ts.update(extra_times(scene,schedule));ts.add(.65)
     return sorted(ts)
 
 def inspect_sample(scene, sample, width,height,t):
@@ -162,6 +188,10 @@ def inspect_sample(scene, sample, width,height,t):
             v=sample.get(p)
             if not v or (t==1 and not v["visible"]) or max(v["box"][2]-v["box"][0],v["box"][3]-v["box"][1])<2:
                 issues.append("Missing or invisible rendered part "+p)
+            if scene.get("style")=="flat_v2_3_2" and v and v["visible"]:
+                x0,y0,x1,y1=v["box"]
+                if x0<-.5 or y0<-.5 or x1>width+.5 or y1>height+.5: issues.append("Rendered part clipped: "+p)
+                if not v.get("painted") or len(v.get("matrix",[]))!=6: issues.append("Part lacks painted geometry: "+p)
     for check in c["checks"]:
         if check["when"]=="end" and t<1:continue
         if any(p not in sample or not sample[p]["visible"] for p in (check["a"],check["b"])):
