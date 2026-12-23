@@ -8,7 +8,7 @@ STANDARD="flat_v2_1"
 
 def scene_from_spec(spec,aspect,standard=STANDARD):
     spec=copy.deepcopy(spec); spec["style"]=standard; spec["aspect"]=aspect
-    if standard in ("flat_v2_2","flat_v2_3"):
+    if standard in ("flat_v2_2","flat_v2_3","flat_v2_3_1"):
         for l in spec["layers"]:
             if l.get("category") in ("environment","character"):
                 l.setdefault("options",{}).setdefault("theme","editorial")
@@ -17,7 +17,7 @@ def scene_from_spec(spec,aspect,standard=STANDARD):
 
 def build(episode, assignments):
     standard=assignments.get("visual_standard",STANDARD)
-    if standard not in (STANDARD,"flat_v2_2","flat_v2_3"): raise ValueError("Unknown flat standard")
+    if standard not in (STANDARD,"flat_v2_2","flat_v2_3","flat_v2_3_1"): raise ValueError("Unknown flat standard")
     if assignments.get("episode_sha256")!=digest(episode): raise ValueError("Assignment source changed")
     mapping=assignments["beats"]
     if set(mapping)!={b["id"] for b in episode["beats"]}: raise ValueError("Exactly one scene assignment per beat")
@@ -53,6 +53,11 @@ def main():
             result=render_preview_frames([beat],a.project.resolve(),Path(tmp),beat["scene"]["aspect"],durations=[1])[0]
             a.out.parent.mkdir(parents=True,exist_ok=True)
             with a.out.open("xb") as f: f.write(result.read_bytes())
+            if beat["scene"]["style"]=="flat_v2_3_1":
+                from release_manifest import sha
+                geometry=load(Path(tmp)/"geometry_000.json")
+                proof={"image_sha256":sha(a.out),"beat":beat,"geometry":geometry}
+                with a.out.with_suffix(".proof.json").open("x",encoding="utf-8") as f: json.dump(proof,f,ensure_ascii=False)
         print(a.out);return
     if not all((a.episode,a.assignments,a.out)): p.error("Supply episode, assignments and a new output")
     result=build(validate(load(a.episode)),load(a.assignments))

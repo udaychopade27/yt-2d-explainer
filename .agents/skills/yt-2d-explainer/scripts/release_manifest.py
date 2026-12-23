@@ -38,15 +38,19 @@ def input_manifest(project, episode):
     if episode.get("render_profile")=="cinematic_v2":
         renderer_hashes.update({name:sha(scripts/name) for name in ("cinematic.py","visual_quality.py","thumbnail_quality.py","flat_quality.py","asset_library.py","svg_factory.py","flat_v2.py")})
         renderer_hashes.update({"cinematic_template":sha(TEMPLATE),"animation_engine":sha(ENGINE),"character_rig":sha(RIG)})
-    if episode.get("visual_standard") in ("flat_v2_2","flat_v2_3"):
+    if episode.get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"):
         renderer_hashes.update({name:sha(scripts/name) for name in ("scene_graph.py","connected_quality.py","voice_timing.py")})
         renderer_hashes["mechanism_engine"]=sha(scripts.parent/"templates/mechanism_engine.js")
         paths.update(f"growth_v2/thumbnails/mobile_{i}.png" for i in range(1,4))
-    if episode.get("visual_standard")=="flat_v2_3":
+    if episode.get("visual_standard") in ("flat_v2_3","flat_v2_3_1"):
         renderer_hashes["visual_intent.py"]=sha(scripts/"visual_intent.py")
         paths.add("renders/DRAFT_animatic.mp4")
         motion=load(base/f"renders/beats_{aspect}/motion_manifest.json")
         paths.update(f"renders/beats_{aspect}/{name}" for name in motion["event_samples"])
+    if episode.get("visual_standard")=="flat_v2_3_1":
+        renderer_hashes["visual_contract.py"]=sha(scripts/"visual_contract.py")
+        paths.update(f"renders/beats_{aspect}/{name}" for name in motion["geometry_evidence"])
+        paths.update(str(Path(rel).with_suffix(".proof.json")).replace("\\","/") for v in variants for rel in v["images"])
     return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)},
             "renderer":renderer_hashes,"template":sha(scripts.parent/"templates/scene.html")}
 

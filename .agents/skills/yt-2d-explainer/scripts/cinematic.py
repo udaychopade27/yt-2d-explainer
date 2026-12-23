@@ -47,7 +47,7 @@ def validate_scene(beat, root=None):
         required_text(scene,k)
     if scene.get("shot") not in SHOTS: raise ValueError("Unknown shot")
     if scene["transition"] not in ("cut","fade"): raise ValueError("Unsupported transition")
-    flat=scene.get("style") in ("flat_v2_1","flat_v2_2","flat_v2_3")
+    flat=scene.get("style") in ("flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1")
     if flat and scene.get("aspect") not in ("9:16","16:9"): raise ValueError("Flat scene requires native aspect")
     layers=scene.get("layers")
     if not isinstance(layers,list) or not 1<=len(layers)<=12: raise ValueError("Require 1..12 layers")
@@ -66,7 +66,7 @@ def validate_scene(beat, root=None):
         if x+w>100 or y+h>100: raise ValueError("Layer box outside stage")
         if role=="subject":
             subjects+=1
-            if w*h<(100 if scene.get("style") in ("flat_v2_2","flat_v2_3") else 500): raise ValueError("Subject too small for cinematic scene")
+            if w*h<(100 if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1") else 500): raise ValueError("Subject too small for cinematic scene")
         pivot=layer.get("pivot",[50,50])
         if not isinstance(pivot,list) or len(pivot)!=2: raise ValueError("Invalid layer pivot")
         for val in pivot: number(val,0,100)
@@ -119,18 +119,21 @@ def validate_scene(beat, root=None):
             number(effect["size"],.3,8); number(effect["dx"],-100,100); number(effect["dy"],-100,100)
         else: raise ValueError("Unsupported layer kind")
         keyframes(layer.get("keyframes"))
-    if scene.get("style") in ("flat_v2_2","flat_v2_3") and not any(l["role"]=="subject" and l["box"][2]*l["box"][3]>=500 for l in layers): raise ValueError("Require one dominant subject")
+    if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1") and not any(l["role"]=="subject" and l["box"][2]*l["box"][3]>=500 for l in layers): raise ValueError("Require one dominant subject")
     if not subjects: raise ValueError("Require visible physical subject")
     keyframes(scene.get("camera"))
     label=scene.get("label","")
     if not isinstance(label,str) or len(label.split())>5 or len(label)>48: raise ValueError("Keep optional label concise")
-    if scene.get("style") in ("flat_v2_2","flat_v2_3"):
+    if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"):
         if scene.get("caption_position","bottom") not in ("top","bottom"): raise ValueError("Invalid caption placement")
         from scene_graph import validate_graph
         validate_graph(beat, artwork=beat.get("id")=="art" and "text" not in beat)
-    if scene.get("style")=="flat_v2_3" and not (beat.get("id")=="art" and "text" not in beat):
+    if scene.get("style") in ("flat_v2_3","flat_v2_3_1") and not (beat.get("id")=="art" and "text" not in beat):
         from visual_intent import validate_intent
         validate_intent(beat)
+    if scene.get("style")=="flat_v2_3_1":
+        from visual_contract import validate_contract
+        validate_contract(beat, artwork=beat.get("id")=="art" and "text" not in beat)
     return scene
 
 def asset_paths(beats):
@@ -154,6 +157,7 @@ def storyboard(episode):
                       "shot_suggestion":"establishing" if i==0 else "reveal" if b.get("role")=="payoff" else "mechanism",
                       "required_fields":["subject","environment","action","visual_intent","continuity","transition","layers","camera"],
                       "visual_intent_v2_3":__import__("visual_intent").brief(),
+                      "visual_contract_v2_3_1":__import__("visual_contract").brief(),
                       "connected_v2_2":{"required_for_new_projects":["graph","caption_position"],"entities":"List every essential subject by layer ID","events":"Map unique spoken phrases to animated roles, action and observable result","relations":"Declare contact anchors and supported models when relevant","static_reason":"Explain any intentionally static shot"},
                       "asset_instruction":"Create or reuse approved aspect-specific artwork; no text-card fallback.",
                       "shot_brief":{"environment":"Author concrete location and lighting","subject":"Author recognizable physical subject","action":"Show the narrated event or mechanism","composition":"Specify native aspect, focal point and caption-safe region","continuity":"Reference approved character/environment assets","motion":"Specify layered positions and keyframes at narration-relative times"},

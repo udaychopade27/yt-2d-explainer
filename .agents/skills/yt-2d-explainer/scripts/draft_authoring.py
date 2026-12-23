@@ -38,6 +38,7 @@ def draft(research, fmt, seconds, question, payoff_claim, *, next_lesson=None, w
     for b in beats:
         b["visual_brief"]["connected_plan"]={"required_entities":"Author subject layer IDs and meanings","events":"Quote a unique phrase in the final narration, describe action and observable result","relationships":"Specify contact anchors or explain static staging","framing":"Plan native aspect and caption placement"}
         b["visual_brief"]["visual_intent_v2_3"]=__import__("visual_intent").brief()
+        b["visual_brief"]["visual_contract_v2_3_1"]=__import__("visual_contract").brief()
     payoff=next(b for b in beats if b["role"]=="payoff")
     count=sum(len(b["text"].split()) for b in beats)
     estimate=round(count*60/words_per_minute,1)
@@ -59,7 +60,7 @@ def materialize(draft_data, research, assignments):
     if not isinstance(mapping,dict) or set(mapping)!={b["id"] for b in draft_data["beats"]}:
         raise ValueError("One explicit authored visual and narration mapping per draft beat required")
     standard=assignments.get("visual_standard")
-    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3"): raise ValueError("Unknown visual standard")
+    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1"): raise ValueError("Unknown visual standard")
     beats=[]
     for b in draft_data["beats"]:
         a=mapping[b["id"]]

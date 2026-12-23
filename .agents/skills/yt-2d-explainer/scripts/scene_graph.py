@@ -95,7 +95,13 @@ def validate_graph(beat, *, artwork=False):
             if beam["id"] not in driven or len({f.get("rotation",0) for f in beam["keyframes"]})<2: raise ValueError("Lever beam must rotate on its narrated event")
             if beam["id"] in links:
                 support=layers[links[beam["id"]]]
-                if support["id"] in links or any(sample(support["keyframes"],t)!=sample(support["keyframes"],0) for t in (.25,.5,.75,1)): raise ValueError("Lever support must remain fixed during demonstration")
+                if (support["id"] in links and s.get("style")!="flat_v2_3_1") or any(sample(support["keyframes"],t)!=sample(support["keyframes"],0) for t in (.25,.5,.75,1)): raise ValueError("Lever support must remain fixed during demonstration")
+                if s.get("style")=="flat_v2_3_1":
+                    ancestor=support["id"]
+                    while ancestor in links:
+                        ancestor=links[ancestor]
+                        if any(sample(layers[ancestor]["keyframes"],t)!=sample(layers[ancestor]["keyframes"],0) for t in (.25,.5,.75,1)):
+                            raise ValueError("Lever grounding ancestor must remain fixed")
                 r=next(r for r in rels if r["child"]==beam["id"])
                 if r["child_anchor"]!=pivot or r["inherit_rotation"]: raise ValueError("Lever support must attach at its pivot without inherited rotation")
             attachments={r["child"]:r for r in rels if r["parent"]==m["beam"]}
@@ -105,7 +111,7 @@ def validate_graph(beat, *, artwork=False):
             if abs(a[1]-pivot[1])>1e-6 or abs(b[1]-pivot[1])>1e-6 or d1*d2>=0 or abs(abs(d2/d1)-finite(m["ratio"],.1,100))>1e-5: raise ValueError("Lever anchors must straddle pivot at declared arm ratio")
             if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for f in beam["keyframes"]): raise ValueError("Lever demo requires fixed pivot and scale")
         elif kind=="orbit":
-            if s.get("style")!="flat_v2_3" or set(m)!={"kind","center","body","light","radius","start_angle","sweep"} or len({m["center"],m["body"],m["light"]})!=3 or any(m[k] not in entities for k in ("center","body","light")): raise ValueError("Invalid lit orbit")
+            if s.get("style") not in ("flat_v2_3","flat_v2_3_1") or set(m)!={"kind","center","body","light","radius","start_angle","sweep"} or len({m["center"],m["body"],m["light"]})!=3 or any(m[k] not in entities for k in ("center","body","light")): raise ValueError("Invalid lit orbit")
             finite(m["radius"],1,45);finite(m["start_angle"],-360,360);finite(m["sweep"],-360,360)
             body=layers[m["body"]]
             if not m["sweep"] or body["id"] not in driven or any(layers[m[k]]["id"] in links for k in ("center","body","light")): raise ValueError("Orbit requires independent driven body")
@@ -125,7 +131,7 @@ def validate_graph(beat, *, artwork=False):
             if ea!=eb or not ea: raise ValueError("Coupled tracks must share narration event")
             if [f["t"] for f in a["keyframes"]]!=[f["t"] for f in b["keyframes"]]: raise ValueError("Coupled tracks require identical keyframe times")
             if kind=="chain":
-                if s.get("style")!="flat_v2_3" or ratio<=0: raise ValueError("Uncrossed chain requires positive ratio")
+                if s.get("style") not in ("flat_v2_3","flat_v2_3_1") or ratio<=0: raise ValueError("Uncrossed chain requires positive ratio")
                 na,nb=m["driver_teeth"],m["follower_teeth"]
                 if any(type(n) is not int or not 8<=n<=80 for n in (na,nb)) or abs(ratio-na/nb)>1e-6: raise ValueError("Chain ratio must match tooth counts")
                 from svg_factory import prop
@@ -220,7 +226,7 @@ def evaluate(scene,t,schedule):
             if r["inherit_rotation"]:v["rotation"]+=pv["rotation"]
             a=pose_point(l,v,r["child_anchor"],size);b=pose_point(p,pv,r["parent_anchor"],size)
             v["x"]+=(b[0]-a[0])*100/W;v["y"]+=(b[1]-a[1])*100/H
-        if scene.get("style")=="flat_v2_3": v["rig_progress"]=u
+        if scene.get("style") in ("flat_v2_3","flat_v2_3_1"): v["rig_progress"]=u
         v["origin"]=pivot_css(l,size)
         values[lid]=v;return v
     for lid in layers:visit(lid)
@@ -236,6 +242,10 @@ def evaluate(scene,t,schedule):
         v["x"]+=(target[0]-actual[0])*100/W;v["y"]+=(target[1]-actual[1])*100/H
     connectors=[{"kind":c["kind"],"points":[pose_point(layers[p["layer"]],values[p["layer"]],p["anchor"],size) for p in c["points"]]} for c in g.get("connectors",[])]
     for m in g.get("models",[]):
+        if m["kind"]=="orbit" and scene.get("style")=="flat_v2_3_1":
+            c=pose_point(layers[m["center"]],values[m["center"]],[50,50],size)
+            r=m["radius"]*min(size)/100
+            connectors.append({"kind":"orbit","points":[[c[0]+r*math.cos(i*math.tau/96),c[1]+r*math.sin(i*math.tau/96)] for i in range(97)]})
         if m["kind"]=="chain":
             a,b=m["driver"],m["follower"]
             connectors.append({"kind":"chain","points":chain_points(layers[a],layers[b],values[a],values[b],size),

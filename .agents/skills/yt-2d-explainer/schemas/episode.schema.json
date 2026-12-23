@@ -128,7 +128,8 @@
       "enum": [
         "flat_v2_1",
         "flat_v2_2",
-        "flat_v2_3"
+        "flat_v2_3",
+        "flat_v2_3_1"
       ]
     }
   },

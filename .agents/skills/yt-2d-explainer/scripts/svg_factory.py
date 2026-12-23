@@ -37,6 +37,19 @@ def character(expression="neutral", outfit="cyan",pose="stand",theme="classic"):
     return art
 
 def prop(name,teeth=None):
+    if name=="bicycle":
+        if teeth is not None: raise ValueError("Bicycle does not accept tooth count")
+        return wrap("""
+        <g stroke="#1a3346" stroke-width="4" fill="#c5dce1">
+          <g data-visual-part="rear_wheel"><circle cx="43" cy="79" r="32"/><path d="M43 49V109M13 79H73M22 58L64 100M22 100L64 58" stroke="#729ba6" stroke-width="2"/></g>
+          <g data-visual-part="front_wheel"><circle cx="155" cy="79" r="32"/><path d="M155 49V109M125 79H185M134 58L176 100M134 100L176 58" stroke="#729ba6" stroke-width="2"/></g>
+        </g>
+        <path data-visual-part="frame" d="M43 79L69 29L93 79L43 79L129 33L155 79M69 29L129 33L93 79" fill="none" stroke="#2daebd" stroke-width="5" stroke-linejoin="round"/>
+        <path data-visual-part="handlebar" d="M129 33L119 10H141L149 14" fill="none" stroke="#1a3346" stroke-width="5" stroke-linecap="round"/>
+        <path data-visual-part="seat" d="M53 23H82" stroke="#1a3346" stroke-width="7" stroke-linecap="round"/>
+        <path data-visual-part="chain" d="M43 72L93 67A12 12 0 0 1 93 91L43 86A7 7 0 0 1 43 72Z" fill="none" stroke="#b88a4a" stroke-width="2"/>
+        <g data-visual-part="crank"><circle cx="93" cy="79" r="12" fill="#e5ae54" stroke="#1a3346" stroke-width="2"/><path d="M93 79L105 91H114" fill="none" stroke="#1a3346" stroke-width="3"/></g>
+        """,198,120)
     if name=="sprocket":
         import math
         if teeth is None: teeth=24

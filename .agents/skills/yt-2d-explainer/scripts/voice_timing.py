@@ -38,7 +38,7 @@ def event_schedule(beat, index, words, start, duration):
 def schedules(beats, words, durations):
     result=[];warnings=[];start=0
     for i,(b,d) in enumerate(zip(beats,durations)):
-        if b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3"):
+        if b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"):
             r,w=event_schedule(b,i,words,start,d);result.append(r);warnings.extend(w)
         else: result.append({})
         start+=d

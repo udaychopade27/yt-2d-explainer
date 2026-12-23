@@ -1,7 +1,7 @@
 """Versioned procedural asset catalog and author-controlled animation recipes."""
 from svg_factory import environment, character, prop, effect
 from episode_schema import digest
-CATALOG={"environment":["room","coast","workshop"],"character":["person"],"prop":["door","window","lever","wheel","boat","tree","beam","fulcrum","load","gear","brass_weight","sprocket","lit_sphere"],"effect":["smoke","flame","water","wind","shoreline"]}
+CATALOG={"environment":["room","coast","workshop"],"character":["person"],"prop":["door","window","lever","wheel","boat","tree","beam","fulcrum","load","gear","brass_weight","sprocket","lit_sphere","bicycle"],"effect":["smoke","flame","water","wind","shoreline"]}
 MOVES={
  "still":[{"t":0},{"t":1}],
  "enter":[{"t":0,"x":-18,"opacity":0},{"t":.35},{"t":1}],

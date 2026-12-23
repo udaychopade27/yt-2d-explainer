@@ -40,7 +40,11 @@ def audit(project, episode):
         return []
     def packaging():
         variants = load(base/"packaging.json")
-        return audit_variants(variants) or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2",connected=episode.get("visual_standard") in ("flat_v2_2","flat_v2_3"))
+        issues=audit_variants(variants)
+        if not issues and episode.get("visual_standard")=="flat_v2_3_1":
+            from thumbnail_quality import audit_v231_art
+            issues=audit_v231_art(variants,project)
+        return issues or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2",connected=episode.get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"))
     def media():
         duration,_=audio_inputs(episode,project)
         from publish_kit import chapters
@@ -152,7 +156,11 @@ def main():
                 if issues: raise SystemExit(1)
                 return
             if not args.font: raise ValueError("--font required")
-            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2",connected=target.exists() and load(target).get("visual_standard") in ("flat_v2_2","flat_v2_3"))]))
+            if target.exists() and load(target).get("visual_standard")=="flat_v2_3_1":
+                from thumbnail_quality import audit_v231_art
+                issues=audit_variants(variants) or audit_v231_art(variants,args.project)
+                if issues: raise ValueError("; ".join(issues))
+            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2",connected=target.exists() and load(target).get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1"))]))
             return
         if args.topics:
             from topic_discovery import rank

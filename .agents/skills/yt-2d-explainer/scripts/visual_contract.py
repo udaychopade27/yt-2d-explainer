@@ -1,0 +1,194 @@
+"""V2.3.1 explicit part-level contracts and browser geometry evidence.
+
+Authoring still requires independent factual and creative review. Bounds checks
+are axis-aligned screen-space proxies, not an image recognizer or physics engine.
+"""
+import math
+from xml.etree import ElementTree as ET
+from itertools import combinations
+from episode_schema import digest
+from visual_intent import quote, nonempty
+
+STANDARD = "flat_v2_3_1"
+# Independent minimum visible part sets; custom classes remain extensible.
+PROFILES = {
+    "bicycle": {"front_wheel", "rear_wheel", "frame", "handlebar", "seat", "crank", "chain"},
+    "person": {"head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"},
+    "lever": {"beam", "fulcrum", "load", "effort", "support"},
+    "compound_pulley": {"fixed_block", "moving_block", "rope", "load", "support"},
+    "tank": {"container", "surface", "liquid"},
+    "orbit": {"center", "body", "light"},
+    "building": {"wall", "roof", "opening", "floor"},
+    "process": {"input", "transformation", "output"},
+    "comparison": {"before", "after"},
+    "diagram": {"subject"},
+}
+# Validators operate on parts tagged data-visual-part; selectors are never code.
+def parts(scene):
+    result = {}
+    for layer in scene["layers"]:
+        if layer["kind"] != "svg":
+            continue
+        for node in ET.fromstring(layer["svg"]).iter():
+            name = node.get("data-visual-part")
+            if name:
+                key = layer["id"] + ":" + name
+                if key in result:
+                    raise ValueError("Duplicate visual part: "+key)
+                if node.tag.split("}")[-1] not in {"g","path","rect","circle","ellipse","line","polyline","polygon"}:
+                    raise ValueError("Visual part must identify SVG geometry")
+                result[key] = node
+    return result
+
+def validate_contract(beat, artwork=False):
+    s = beat["scene"]
+    c = s.get("visual_contract")
+    if not isinstance(c,dict) or set(c)!={"assemblies","checks","coverage","direction"}:
+        raise ValueError("V2.3.1 visual_contract required")
+    available = parts(s)
+    if not available:
+        raise ValueError("Tag actual visual geometry with data-visual-part")
+    assemblies = c["assemblies"]
+    if not isinstance(assemblies,list) or not assemblies:
+        raise ValueError("Require complete visual assemblies")
+    used = set()
+    for a in assemblies:
+        if set(a)!={"profile","parts","description"} or not nonempty(a["description"]):
+            raise ValueError("Invalid assembly")
+        roles = a["parts"]
+        if not isinstance(roles,dict) or not roles or any(not nonempty(r) or p not in available for r,p in roles.items()):
+            raise ValueError("Missing tagged assembly part")
+        required = PROFILES.get(a["profile"])
+        if required is None and a["profile"]!="custom":
+            raise ValueError("Unknown assembly profile")
+        if required and not required <= roles.keys():
+            raise ValueError("Incomplete "+a["profile"]+" assembly: "+", ".join(sorted(required-roles.keys())))
+        if len(set(roles.values())) != len(roles):
+            raise ValueError("Distinct roles require distinct geometry")
+        used.update(roles.values())
+    # Every required graph entity needs at least one declared part, except
+    # purely computed connector geometry which is covered by its endpoints.
+    for lid in s["graph"]["entities"]:
+        if not any(p.startswith(lid+":") for p in used):
+            raise ValueError("Required entity has no assembly evidence: "+lid)
+    # Mechanism profiles are inferred from the existing typed model, not only
+    # from the author's choice of profile.
+    profiles = {a["profile"] for a in assemblies}
+    for m in s["graph"].get("models",[]):
+        if m["kind"] in ("lever","orbit") and m["kind"] not in profiles:
+            raise ValueError("Typed mechanism needs matching complete assembly")
+    if not artwork and "compound pulley" in beat["text"].casefold() and "compound_pulley" not in profiles:
+        raise ValueError("Narrated compound pulley requires fixed and moving block assembly")
+    if not artwork and "bicycle" in beat["text"].casefold() and not profiles.intersection({"bicycle","diagram","comparison","process"}):
+        raise ValueError("Narrated bicycle requires complete bicycle or explicitly abstract diagram")
+    checks=c["checks"]
+    if not isinstance(checks,list):
+        raise ValueError("Invalid geometry checks")
+    for check in checks:
+        if not isinstance(check,dict) or set(check)!={"kind","a","b","value","tolerance","when"}:
+            raise ValueError("Invalid geometry check")
+        if check["kind"] not in ("contact","ground","separation","submersion","ratio_x","ratio_y") or check["a"] not in used or check["b"] not in used or check["a"]==check["b"]:
+            raise ValueError("Invalid geometry check endpoints")
+        if check["when"] not in ("all","end"):
+            raise ValueError("Invalid check timing")
+        for k in ("value","tolerance"):
+            if type(check[k]) not in (int,float) or not math.isfinite(check[k]) or check[k]<0:
+                raise ValueError("Invalid geometry threshold")
+        if not 0 <= check["tolerance"] <= .05:
+            raise ValueError("Geometry tolerance exceeds 5%")
+        if check["kind"] in ("contact","ground","separation","submersion") and check["value"]>1:
+            raise ValueError("Normalized value must be at most one")
+        if check["kind"] in ("contact","ground") and (check["value"]!=0 or check["tolerance"]>.02):
+            raise ValueError("Contact requires zero gap within 2% of short side")
+    for a in assemblies:
+        r=a["parts"]
+        if a["profile"]=="lever" and not any(x["kind"]=="ground" and x["a"]==r["fulcrum"] and x["b"]==r["support"] and x["when"]=="all" for x in checks):
+            raise ValueError("Lever fulcrum needs continuous physical support check")
+        if a["profile"]=="orbit" and not any(x["kind"]=="separation" and {x["a"],x["b"]}=={r["center"],r["body"]} and x["when"]=="all" for x in checks):
+            raise ValueError("Orbit needs non-overlapping center and body")
+        if a["profile"]=="bicycle" and not any(x["kind"]=="separation" and {x["a"],x["b"]}=={r["front_wheel"],r["rear_wheel"]} for x in checks):
+            raise ValueError("Bicycle needs two separated wheel geometries")
+    direction=c["direction"]
+    if not isinstance(direction,dict) or set(direction)!={"focal","viewpoint","staging","motion","continuity"} or any(not nonempty(v) for v in direction.values()):
+        raise ValueError("Author focal, viewpoint, staging, motion and continuity direction")
+    coverage=c["coverage"]
+    if not isinstance(coverage,list) or (not artwork and not coverage):
+        raise ValueError("Require claim-to-visual coverage")
+    if not artwork:
+        seen=set()
+        for item in coverage:
+            if set(item)!={"claim_id","phrase","evidence","simplification"} or item["claim_id"] not in beat.get("claim_ids",[]) or not nonempty(item["evidence"]) or not nonempty(item["simplification"]):
+                raise ValueError("Incomplete claim coverage")
+            quote(beat["text"],item["phrase"]);seen.add(item["claim_id"])
+        if seen!=set(beat.get("claim_ids",[])):
+            raise ValueError("Every claim requires visual evidence")
+    return used
+
+# Browser samples actual SVG part bounding rectangles after CSS animation,
+# including internal group transforms, artwork whitespace and camera movement.
+BROWSER_SAMPLE = """() => {
+  const out = {};
+  elements.forEach((layer,i) => {
+    for (const node of layer.querySelectorAll('[data-visual-part]')) {
+      const b=node.getBoundingClientRect();
+      let visible=true;
+      for(let e=node;e;e=e.parentElement){
+        const s=getComputedStyle(e);
+        if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)<0.05){visible=false;break;}
+      }
+      out[scene.layers[i].id+':'+node.getAttribute('data-visual-part')] =
+        {box:[b.left,b.top,b.right,b.bottom].map(x=>Math.round(x*1000)/1000),visible};
+    }
+  });
+  return out;
+}"""
+
+def sample_times(scene, schedule):
+    ts={0,.15,.5,.9,1}
+    for a,b in schedule.values():
+        ts.update(max(0,min(1,a+(b-a)*i/8)) for i in range(9))
+    for l in scene["layers"]:
+        e=next((e for e in scene["graph"].get("events",[]) if l["id"] in e["layers"]),None)
+        a,b=schedule[e["id"]] if e else (0,1)
+        ts.update(a+(b-a)*k["t"] for k in l["keyframes"])
+    return sorted(ts)
+
+def inspect_sample(scene, sample, width,height,t):
+    issues=[]
+    c=scene["visual_contract"]
+    short=min(width,height)
+    for assembly in c["assemblies"]:
+        for p in assembly["parts"].values():
+            v=sample.get(p)
+            if not v or (t==1 and not v["visible"]) or max(v["box"][2]-v["box"][0],v["box"][3]-v["box"][1])<2:
+                issues.append("Missing or invisible rendered part "+p)
+    for check in c["checks"]:
+        if check["when"]=="end" and t<1:continue
+        if any(p not in sample or not sample[p]["visible"] for p in (check["a"],check["b"])):
+            issues.append("Invisible geometry check endpoint");continue
+        a,b=(sample[p]["box"] for p in (check["a"],check["b"]))
+        dx=max(0,a[0]-b[2],b[0]-a[2]);dy=max(0,a[1]-b[3],b[1]-a[3])
+        gap=math.hypot(dx,dy)/short
+        k=check["kind"];v=check["value"];tol=check["tolerance"]
+        if k=="contact": passed=gap<=tol
+        elif k=="ground":
+            passed=abs(a[3]-b[1])/short<=tol and min(a[2],b[2])>max(a[0],b[0])
+        elif k=="separation": passed=gap+tol>=v and (dx>0 or dy>0)
+        elif k=="submersion":
+            # Only for a rectangular, axis-aligned cross-section and horizontal
+            # surface. For arbitrary shapes use separately reviewed measured geometry.
+            h=a[3]-a[1]; surface=(b[1]+b[3])/2
+            passed=h>0 and abs(max(0,min(1,(a[3]-surface)/h))-v)<=tol
+        else:
+            i=0 if k=="ratio_x" else 1
+            den=b[i+2]-b[i]
+            passed=den>0 and abs((a[i+2]-a[i])/den-v)<=tol
+        if not passed:issues.append(f"{k} failed: {check['a']} / {check['b']}")
+    return sorted(set(issues))
+
+def brief():
+    return {"profiles":{k:sorted(v) for k,v in PROFILES.items()},
+            "parts":"Tag real SVG geometry with data-visual-part; bind profile roles to layer:part.",
+            "checks":"Declare contact, separation, submersion or ratio_x/ratio_y checks on visible geometry.",
+            "coverage":"Every claim ID: unique spoken phrase, visible result, caveats/simplification.",
+            "direction":"Focal point, viewpoint, staging, motion choreography and continuity."}

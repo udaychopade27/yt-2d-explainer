@@ -78,3 +78,30 @@ def compose(v,project,font_path, *, connected=False):
                 if overlaps(rect,tb): raise ValueError("Thumbnail text overlaps protected subject")
     draw.text((640,y),text,font=font,anchor="ma",fill="#f2b23e",stroke_width=6,stroke_fill="#07111f")
     return canvas
+
+def audit_v231_art(variants,project):
+    """Require validated connected art exports, not disconnected arbitrary PNGs."""
+    from episode_schema import load,digest
+    from release_manifest import sha
+    from cinematic import validate_scene
+    from visual_contract import inspect_sample,sample_times
+    from pathlib import Path
+    issues=[]
+    for variant in variants:
+        for rel in variant["images"]:
+            try:
+                image=asset_path(project,rel)
+                proof=load(asset_path(project,str(Path(rel).with_suffix(".proof.json"))))
+                b=proof["beat"]; scene=b["scene"]; g=proof["geometry"]
+                if proof["image_sha256"]!=sha(image) or scene["style"]!="flat_v2_3_1" or g["beat_sha256"]!=digest(b):
+                    raise ValueError("Stale art proof")
+                validate_scene(b,project)
+                size=(1080,1920) if scene["aspect"]=="9:16" else (1920,1080)
+                schedule={e["id"]:[0,1] for e in scene["graph"].get("events",[])}
+                if (g["width"],g["height"])!=size or [x["progress"] for x in g["samples"]]!=sample_times(scene,schedule):
+                    raise ValueError("Incomplete art proof")
+                if any(inspect_sample(scene,x["parts"],*size,x["progress"]) for x in g["samples"]):
+                    raise ValueError("Invalid connected thumbnail geometry")
+            except (ValueError,TypeError,KeyError,OSError) as e:
+                issues.append(f"{rel}: {e}")
+    return issues
