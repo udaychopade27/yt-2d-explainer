@@ -87,7 +87,7 @@ def audit_v231_art(variants,project,standard=None):
     from visual_contract import inspect_sample,sample_times
     from pathlib import Path
     issues=[]; past=set(); sources=set()
-    if standard=="flat_v2_3_2":
+    if standard in ("flat_v2_3_2","flat_v2_3_3"):
         history=Path(project)/"growth_v2/history.json"
         if history.exists():
             for row in load(history).get("videos",[]):past.update(row.get("thumbnail_source_sha256",[]))
@@ -97,9 +97,9 @@ def audit_v231_art(variants,project,standard=None):
                 image=asset_path(project,rel)
                 proof=load(asset_path(project,str(Path(rel).with_suffix(".proof.json"))))
                 b=proof["beat"]; scene=b["scene"]; g=proof["geometry"]
-                if proof["image_sha256"]!=sha(image) or scene["style"] not in ("flat_v2_3_1","flat_v2_3_2") or g["beat_sha256"]!=digest(b):
+                if proof["image_sha256"]!=sha(image) or scene["style"] not in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3") or g["beat_sha256"]!=digest(b):
                     raise ValueError("Stale art proof")
-                if standard=="flat_v2_3_2":
+                if standard in ("flat_v2_3_2","flat_v2_3_3"):
                     if scene["style"]!=standard or proof.get("export_progress")!=.65:raise ValueError("V2.3.2 native art proof at export time required")
                     h=sha(image)
                     if h in past or h in sources:raise ValueError("Reused thumbnail source")
@@ -113,4 +113,7 @@ def audit_v231_art(variants,project,standard=None):
                     raise ValueError("Invalid connected thumbnail geometry")
             except (ValueError,TypeError,KeyError,OSError) as e:
                 issues.append(f"{rel}: {e}")
+    if standard=="flat_v2_3_3":
+        from thumbnail_history import audit
+        issues.extend(audit(variants,project))
     return issues

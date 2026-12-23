@@ -7,7 +7,7 @@ def reuse_issues(beats):
     seen={}; issues=[]
     for b in beats:
         s=b.get("scene",{})
-        if s.get("style")!="flat_v2_3_2":continue
+        if s.get("style") not in ("flat_v2_3_2","flat_v2_3_3"):continue
         p=s["semantic_plan"]
         # Ignore layer IDs, placement and cosmetic camera motion.
         art=digest(sorted(l.get("svg",l.get("asset","")) for l in s["layers"] if l["role"]=="subject"))
@@ -42,6 +42,17 @@ def audit(episode,project,folder,report):
     if not isinstance(resolved,dict) or set(resolved)!=set(report["warnings"]) or any(not isinstance(x,str) or not x.strip() for x in resolved.values()):
         issues.append("Resolve every distinct warning individually")
     if r.get("thumbnail_concepts_distinct") is not True or r.get("quantities_reviewed") is not True or r.get("full_playback") is not True:issues.append("Review full playback, quantities and distinct thumbnail concepts")
+    if episode.get("visual_standard")=="flat_v2_3_3":
+        from creative_v333 import duration_check
+        from media_validation import audio_duration
+        duration_check(episode,audio_duration(animatic))
+        scores=r.get("creative_scores",{})
+        for field,minimum in (("appeal",7.5),("script_alignment",8.5),("recognizability",7.5),("continuity",7.5)):
+            v=scores.get(field)
+            if type(v) not in (int,float) or not minimum<=v<=10:issues.append("Creative score below threshold: "+field)
+        actual={f"variant_{i}":sha(Path(project)/f"growth_v2/thumbnails/variant_{i}.png") for i in range(1,4)}
+        if r.get("thumbnail_hashes")!=actual:issues.append("Review must bind current thumbnail bytes")
+        if r.get("critical_defects")!=[]:issues.append("Unresolved critical creative defects")
     return issues
 
 def correction(previous,current,attempt):
@@ -53,4 +64,5 @@ def correction(previous,current,attempt):
     if not affected:raise ValueError("Correction changed no scene")
     for a,b in zip(previous["beats"],current["beats"]):
         if a["scene"]["semantic_plan_sha256"]!=b["scene"]["semantic_plan_sha256"]:raise ValueError("Correction must preserve independently locked semantic plan")
+        if a["scene"].get("creative_plan_sha256")!=b["scene"].get("creative_plan_sha256"):raise ValueError("Correction must preserve creative brief")
     return {"attempt":attempt,"before":digest(previous),"after":digest(current),"affected":affected,"status":"requires_fresh_review"}

@@ -13,23 +13,25 @@ MOVES={
  "flow":[{"t":0,"x":-9},{"t":1,"x":9}],
  "sway":[{"t":0,"rotation":-6},{"t":.5,"rotation":6},{"t":1,"rotation":-6}]
 }
-from editorial_assets import ART, artwork
+from editorial_assets import ART, ART333, artwork
+from svg_factory import wrap
 
 def catalog():
-    return {"version":1,"assets":CATALOG,"v232_extension_version":1,"v232_components":sorted(ART),"motion_presets":list(MOVES),"rigs":["idle","walk","reach","react","hold"],"connected_models":["lever","pulley","gear","chain","orbit","flow","interaction","custom"],"paid_provider_calls":0}
+    return {"version":1,"assets":CATALOG,"v232_extension_version":1,"v232_components":sorted(ART),"v333_components":sorted(ART333),"motion_presets":list(MOVES),"rigs":["idle","walk","reach","react","hold"],"connected_models":["lever","pulley","gear","chain","orbit","flow","interaction","custom"],"paid_provider_calls":0}
 
 def make_layer(spec,aspect,standard=None):
     import copy
     kind=spec["category"]; name=spec["asset"]
-    if name not in CATALOG.get(kind,[]) and not (standard=="flat_v2_3_2" and kind=="prop" and name in ART): raise ValueError("Unknown local vector asset")
+    if name not in CATALOG.get(kind,[]) and not (standard=="flat_v2_3_3" and kind=="prop" and name in ART333) and not (standard in ("flat_v2_3_2","flat_v2_3_3") and kind=="prop" and name in ART): raise ValueError("Unknown local vector asset")
     opts=spec.get("options",{})
     if not isinstance(opts,dict): raise ValueError("Options must be object")
-    if standard=="flat_v2_3_2" and kind=="prop" and name in ART: svg=artwork(name)
+    if standard=="flat_v2_3_3" and kind=="prop" and name in ART333: svg=wrap(ART333[name])
+    elif standard in ("flat_v2_3_2","flat_v2_3_3") and kind=="prop" and name in ART: svg=artwork(name)
     elif kind=="environment": svg=environment(name,aspect,**opts)
     elif kind=="character": svg=character(**opts)
     elif kind=="prop": svg=prop(name,**opts)
     else: svg=effect(name,**opts)
-    if standard=="flat_v2_3_2": svg=tagged_svg(svg,kind,name)
+    if standard in ("flat_v2_3_2","flat_v2_3_3"): svg=tagged_svg(svg,kind,name)
     motion=spec.get("motion","still")
     if motion not in MOVES: raise ValueError("Unknown motion preset")
     result={"kind":"svg","id":spec["id"],"role":spec["role"],"box":spec["box"],"svg":svg,"keyframes":copy.deepcopy(spec.get("keyframes",MOVES[motion])),

@@ -19,7 +19,7 @@ window.setProgress=function(p,graph=null) {
   apply(camera,scene.camera,t);
   elements.forEach((el,i)=>{const layer=scene.layers[i];if(graph){applyValue(el,graph.values[layer.id]);}else{apply(el,layer.keyframes,t);}if(layer.rig)window.applyCharacterRig(el,layer.rig,graph?.values[layer.id]?.rig_progress??t);});
   if(graph)window.drawConnections(camera,graph.connectors,graph.progress);
-  if(scene.style==="flat_v2_3_2"&&graph?.parts){
+  if(["flat_v2_3_2","flat_v2_3_3"].includes(scene.style)&&graph?.parts){
     for(const tr of graph.parts){
       const i=scene.layers.findIndex(l=>tr.part.startsWith(l.id+":"));
       const part=tr.part.slice(scene.layers[i].id.length+1);

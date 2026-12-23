@@ -17,12 +17,17 @@ from pathlib import Path
 norm = lambda w: ''.join(c for c in unicodedata.normalize('NFC',w.casefold()) if c.isalnum() or unicodedata.category(c).startswith('M'))
 
 
-def align(script_words, heard, t0, t1):
+def align(script_words, heard, t0, t1, *, normalize_numbers=False, statuses=None):
     """script_words: [str]; heard: [(word, s, e)] → [(s, e)] per script word, inside [t0, t1]"""
     a = [norm(w) for w in script_words]; b = [norm(h[0]) for h in heard]
     times = [None] * len(a)
     for blk in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
         for k in range(blk.size): times[blk.a + k] = (heard[blk.b + k][1], heard[blk.b + k][2])
+    if normalize_numbers:
+        from numeric_alignment import observed
+        found, verified=observed(script_words,heard,norm)
+        times=[found.get(i) for i in range(len(a))]
+        if statuses is not None: statuses.update(verified)
     # fill gaps between matched neighbours, split by word length
     i = 0
     while i < len(a):
@@ -81,9 +86,12 @@ def main():
     if a.audio and not heard: raise ValueError("No speech detected in recording")
     toks = [(w, i) for i, ln in enumerate(S['lines']) for w in ln['text'].split() if norm(w)]
     dur_audio = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(P / 'data/narration.wav')], capture_output=True, text=True, check=True).stdout)
-    times = align([w for w, _ in toks], heard, 0.0, dur_audio)
+    episode=P/"growth_v2/episode.json"
+    normalize=episode.exists() and json.loads(episode.read_text(encoding="utf-8")).get("visual_standard")=="flat_v2_3_3"
+    statuses={}
+    times = align([w for w, _ in toks], heard, 0.0, dur_audio,normalize_numbers=normalize,statuses=statuses)
     matched = {blk.a+k for blk in SequenceMatcher(None,[norm(w) for w,_ in toks],[norm(h[0]) for h in heard],autojunk=False).get_matching_blocks() for k in range(blk.size)}
-    words = [{'w': w, 'line': i, 's': round(s, 3), 'e': round(e, 3), 'alignment': 'matched' if j in matched else 'estimated'} for j,((w, i), (s, e)) in enumerate(zip(toks, times))]
+    words = [{'w': w, 'line': i, 's': round(s, 3), 'e': round(e, 3), 'alignment': statuses.get(j,'estimated') if normalize else 'matched' if j in matched else 'estimated'} for j,((w, i), (s, e)) in enumerate(zip(toks, times))]
     if a.audio or not (P / 'data/lines.json').exists():
         lines = []
         for i, ln in enumerate(S['lines']):

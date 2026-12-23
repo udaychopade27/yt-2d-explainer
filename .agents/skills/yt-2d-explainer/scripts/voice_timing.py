@@ -30,9 +30,9 @@ def event_schedule(beat, index, words, start, duration):
         if len(matches)!=1: raise ValueError(f"{beat['id']}: ambiguous or missing timed phrase {e['phrase']}")
         i=matches[0];a=(float(ws[i]["s"])-start)/duration;b=a+e["seconds"]/duration
         if not 0<=a<b<=1+1e-6: raise ValueError(f"{beat['id']}: event does not fit beat: {e['id']}")
-        if beat["scene"].get("style")=="flat_v2_3_2" and (1-b)*duration<.12:
+        if beat["scene"].get("style") in ("flat_v2_3_2","flat_v2_3_3") and (1-b)*duration<.12:
             raise ValueError(f"{beat['id']}: action needs at least 120ms visible result hold")
-        if any(w.get("alignment")!="matched" for w in ws[i:i+len(phrase)]):
+        if any(w.get("alignment") not in (("matched","normalized") if beat["scene"].get("style")=="flat_v2_3_3" else ("matched",)) for w in ws[i:i+len(phrase)]):
             warnings.append(f"{beat['id']}: {e['id']} uses unverified/interpolated word timing")
         result[e["id"]]=[a,min(1,b)]
     return result,warnings
@@ -40,7 +40,7 @@ def event_schedule(beat, index, words, start, duration):
 def schedules(beats, words, durations):
     result=[];warnings=[];start=0
     for i,(b,d) in enumerate(zip(beats,durations)):
-        if b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2"):
+        if b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3"):
             r,w=event_schedule(b,i,words,start,d);result.append(r);warnings.extend(w)
         else: result.append({})
         start+=d

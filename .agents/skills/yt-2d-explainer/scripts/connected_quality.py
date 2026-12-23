@@ -37,7 +37,7 @@ def report(beats,project,aspect):
     blocked=set(); elapsed=0; samples=0
     for b,d,ws in zip(beats,ds,windows):
         scene=b["scene"]
-        if scene.get("style") not in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2"):elapsed+=d;continue
+        if scene.get("style") not in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3"):elapsed+=d;continue
         for t,mask in masks:
             if elapsed<=t<elapsed+d:
                 samples+=1
