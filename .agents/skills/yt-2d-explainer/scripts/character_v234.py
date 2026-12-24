@@ -14,7 +14,7 @@ def validate_identity(d):
     if d["hair_style"] not in HAIR or d["proportion"] not in {"adult","child"}:
         raise ValueError("Unknown character design")
 
-def actor(identity, expression="neutral"):
+def actor(identity, expression="neutral", revised=False):
     validate_identity(identity)
     if expression not in EXPRESSIONS: raise ValueError("Unknown expression")
     skin,hair,shirt,pants=(identity[k] for k in ("skin","hair","shirt","trousers"))
@@ -40,6 +40,8 @@ def actor(identity, expression="neutral"):
     elif identity["hair_style"]=="long":hair_art=f'<path d="M{50-head_r} {head_y}Q{50-head_r} {head_y-head_r-5} 50 {head_y-head_r-3}Q{50+head_r+3} {head_y-head_r-1} {50+head_r+3} {head_y+head_r+8}H{50-head_r-3}Z" fill="{hair}"/>'
     elif identity["hair_style"]=="curly":hair_art="".join(f'<circle cx="{x}" cy="{head_y-head_r+3+(x%3)}" r="5" fill="{hair}"/>' for x in range(40,62,5))
     else:hair_art=f'<path d="M{50-head_r} {head_y}Q{50-head_r-3} {head_y-head_r-5} 51 {head_y-head_r-3}Q{50+head_r+3} {head_y-head_r-3} {50+head_r} {head_y+1}L56 {head_y-5}L42 {head_y-3}Z" fill="{hair}"/>'
+    if revised and identity["hair_style"]=="curly":
+        hair_art=f'<path d="M{50-head_r} {head_y-3}Q{50-head_r-1} {head_y-head_r-5} 50 {head_y-head_r-4}Q{50+head_r+1} {head_y-head_r-5} {50+head_r} {head_y-3}Z" fill="{hair}"/>'+ "".join(f'<circle cx="{x}" cy="{head_y-head_r+(x%3)}" r="4" fill="{hair}"/>' for x in range(42,59,4))
     y=head_y
     mouths={"neutral":f'M46 {y+6}H54',"happy":f'M45 {y+5}Q50 {y+11} 55 {y+5}',"concerned":f'M45 {y+8}Q50 {y+3} 55 {y+8}',"surprised":f'M48 {y+5}Q50 {y+2} 52 {y+5}Q54 {y+10} 48 {y+10}Z',"angry":f'M45 {y+8}H55',"sad":f'M45 {y+9}Q50 {y+4} 55 {y+9}'}
     brow=f'M43 {y-6}L47 {y-4}M53 {y-4}L57 {y-6}' if expression=="angry" else f'M43 {y-5}Q45 {y-7} 47 {y-5}M53 {y-5}Q55 {y-7} 57 {y-5}'

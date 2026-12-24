@@ -65,23 +65,26 @@ def preview_key(beats, root, aspect, template):
     template=template_for(beats,template)
     for rel in asset_paths(beats): hashes[rel]=hashlib.sha256(asset_path(root,rel).read_bytes()).hexdigest()
     if asset_paths(beats) or any(b.get("visual_type")=="CINEMATIC" for b in beats): hashes["animation_engine"]=hashlib.sha256(ENGINE.read_bytes()).hexdigest(); hashes["character_rig"]=hashlib.sha256(RIG.read_bytes()).hexdigest()
-    if any(b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4") for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") for b in beats):
         scripts=Path(__file__).resolve().parent
         for name in ("scene_graph.py","connected_quality.py","voice_timing.py","render_2d.py","flat_quality.py","visual_quality.py"):
             hashes[name]=hashlib.sha256((scripts/name).read_bytes()).hexdigest()
         hashes["mechanism_engine"]=hashlib.sha256((scripts.parent/"templates/mechanism_engine.js").read_bytes()).hexdigest()
-    if any(b.get("scene",{}).get("style") in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4") for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") for b in beats):
         hashes["visual_intent.py"]=hashlib.sha256((Path(__file__).resolve().parent/"visual_intent.py").read_bytes()).hexdigest()
-    if any(b.get("scene",{}).get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4") for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") for b in beats):
         hashes["visual_contract.py"]=hashlib.sha256((Path(__file__).resolve().parent/"visual_contract.py").read_bytes()).hexdigest()
-    if any(b.get("scene",{}).get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4") for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") for b in beats):
         for name in ("semantic_plan.py","behavior_validation.py","creative_review.py","render_cache.py","editorial_assets.py"):
             hashes[name]=hashlib.sha256((Path(__file__).resolve().parent/name).read_bytes()).hexdigest()
-    if any(b.get("scene",{}).get("style") in ("flat_v2_3_3","flat_v2_3_4") for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") for b in beats):
         for name in ("creative_v333.py","causal_models.py","numeric_alignment.py","words.py"):
             hashes[name]=hashlib.sha256((Path(__file__).resolve().parent/name).read_bytes()).hexdigest()
-    if any(b.get("scene",{}).get("style")=="flat_v2_3_4" for b in beats):
+    if any(b.get("scene",{}).get("style") in ("flat_v2_3_4","flat_v2_3_5") for b in beats):
         for name in ("creative_v234.py","illustration_v234.py","character_v234.py","part_quality.py","tether.py"):
+            hashes[name]=hashlib.sha256((Path(__file__).resolve().parent/name).read_bytes()).hexdigest()
+    if any(b.get("scene",{}).get("style")=="flat_v2_3_5" for b in beats):
+        for name in ("creative_v235.py","illustration_v235.py"):
             hashes[name]=hashlib.sha256((Path(__file__).resolve().parent/name).read_bytes()).hexdigest()
     hashes["template"]=hashlib.sha256(Path(template).read_bytes()).hexdigest()
     for rel in ("data/lines.json", "data/narration.wav", "data/words.json"):

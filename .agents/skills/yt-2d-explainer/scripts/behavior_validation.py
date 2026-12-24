@@ -52,11 +52,11 @@ def validate_behavior(beat):
             if not (q["dx"] or q["dy"]): raise ValueError("Zero motion")
             if kind=="settle" and (q["dy"]<=0 or abs(q["dx"])>q["dy"]): raise ValueError("Settling must descend relative to container")
         elif kind=="route":
-            if set(q)!={"waypoints","nodes","tolerance"} or not isinstance(q["waypoints"],list) or not 2<=len(q["waypoints"])<=12 or len(q["nodes"])!=len(q["waypoints"]) or (len(set(q["nodes"]))!=len(q["nodes"]) and not (s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and len(q["nodes"])>=4 and q["nodes"][0]==q["nodes"][-1] and len(set(q["nodes"][:-1]))==len(q["nodes"])-1)): raise ValueError("Route requires distinct waypoint nodes")
+            if set(q)!={"waypoints","nodes","tolerance"} or not isinstance(q["waypoints"],list) or not 2<=len(q["waypoints"])<=12 or len(q["nodes"])!=len(q["waypoints"]) or (len(set(q["nodes"]))!=len(q["nodes"]) and not (s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") and len(q["nodes"])>=4 and q["nodes"][0]==q["nodes"][-1] and len(set(q["nodes"][:-1]))==len(q["nodes"])-1)): raise ValueError("Route requires distinct waypoint nodes")
             for v in q["waypoints"]:
                 if not isinstance(v,list) or len(v)!=2: raise ValueError("Invalid route waypoint")
                 for x in v:number(x,-500,500)
-            if q["waypoints"][0]!=[0,0] or (len({tuple(x) for x in q["waypoints"]})!=len(q["waypoints"]) and not (s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and q["nodes"][0]==q["nodes"][-1] and q["waypoints"][0]==q["waypoints"][-1] and len({tuple(x) for x in q["waypoints"][:-1]})==len(q["waypoints"])-1)): raise ValueError("Route starts at origin and visits distinct locations")
+            if q["waypoints"][0]!=[0,0] or (len({tuple(x) for x in q["waypoints"]})!=len(q["waypoints"]) and not (s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") and q["nodes"][0]==q["nodes"][-1] and q["waypoints"][0]==q["waypoints"][-1] and len({tuple(x) for x in q["waypoints"][:-1]})==len(q["waypoints"])-1)): raise ValueError("Route starts at origin and visits distinct locations")
             if any(x not in bindings.values() or x==a for x in q["nodes"]): raise ValueError("Route nodes must be essential visual entities")
             if any(any(sample(layers[x.split(":")[0]]["keyframes"],u)!=sample(layers[x.split(":")[0]]["keyframes"],0) for u in (.25,.5,.75,1)) for x in q["nodes"]): raise ValueError("Route nodes must stay stationary")
             number(q["tolerance"],.01,.15)
@@ -74,11 +74,11 @@ def validate_behavior(beat):
         elif kind=="reveal":
             if q!={"from":0,"to":1}: raise ValueError("Reveal requires hidden-to-visible state")
         elif kind=="act":
-            if s.get("style")!="flat_v2_3_4" or set(q)!={"gesture","min_fraction"} or q["gesture"] not in {"walk","reach","react"} or layers[al].get("rig")!=q["gesture"] or "character_identity" not in layers[al] or not node.get("data-rig-joint"):
+            if s.get("style") not in ("flat_v2_3_4","flat_v2_3_5") or set(q)!={"gesture","min_fraction"} or q["gesture"] not in {"walk","reach","react"} or layers[al].get("rig")!=q["gesture"] or "character_identity" not in layers[al] or not node.get("data-rig-joint"):
                 raise ValueError("Act requires a registered actor joint and authored gesture")
             number(q["min_fraction"],.005,.5)
         elif kind=="conceal":
-            if s.get("style")!="flat_v2_3_4" or q!={"from":1,"to":0}: raise ValueError("Conceal requires V2.3.4 visible-to-hidden state")
+            if s.get("style") not in ("flat_v2_3_4","flat_v2_3_5") or q!={"from":1,"to":0}: raise ValueError("Conceal requires V2.3.4 visible-to-hidden state")
         elif kind=="model":
             if set(q)!={"index","channel","min_fraction"} or type(q["index"]) is not int or not 0<=q["index"]<len(graph.get("models",[])): raise ValueError("Bind actual typed model")
             m=graph["models"][q["index"]]
@@ -98,12 +98,12 @@ def validate_behavior(beat):
     if not isinstance(quantities,list) or len(quantities)!=len(p["quantities"]): raise ValueError("Every declared quantity needs evidence")
     for q,b in zip(p["quantities"],quantities):
         if not isinstance(b,dict) or set(b)!={"kind","index","field","reason"}: raise ValueError("Invalid quantity evidence")
-        if s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and b["kind"]=="orbit_elapsed":
+        if s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") and b["kind"]=="orbit_elapsed":
             if type(b["index"]) is not int or not 0<=b["index"]<len(graph.get("models",[])):raise ValueError("Invalid orbital model index")
             m=graph["models"][b["index"]]
             if m["kind"]!="orbit" or m.get("period_unit")!=q["unit"] or b["field"]!="period" or not math.isclose(abs(m["sweep"])*m["period"]/360,q["value"],rel_tol=.001): raise ValueError("Elapsed time contradicts orbit sweep")
             continue
-        if s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and q["unit"] in ("months","years","days","hours","seconds") and any(m["kind"]=="orbit" for m in graph.get("models",[])):
+        if s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5") and q["unit"] in ("months","years","days","hours","seconds") and any(m["kind"]=="orbit" for m in graph.get("models",[])):
             raise ValueError("Orbital elapsed quantity must bind orbit_elapsed")
         if b["kind"]=="review":
             required_text(b,"reason")
@@ -134,7 +134,7 @@ def track_values(scene,t,schedule):
         elif k=="reveal":opacity=u
         elif k=="conceal":opacity=1-u
         out.append({"part":tr["subject"],"transform":value,"opacity":opacity})
-    if scene.get("style") in ("flat_v2_3_3","flat_v2_3_4"):
+    if scene.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5"):
         from causal_models import dependent_tracks
         out.extend(dependent_tracks(scene,t,schedule))
     return out
@@ -182,7 +182,7 @@ def evidence_issues(scene,samples,schedule,width,height):
             elif k=="rotate":
                 # Sample increments to allow complete turns without angle wrapping.
                 angles=[angle(at(i/8)) for i in range(9)]
-                if scene.get("style")=="flat_v2_3_4":
+                if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5"):
                     px,py=q["pivot"]
                     def screen(v):
                         aa,bb,cc,dd,ee,ff=v["matrix"];return (aa*px+cc*py+ee,bb*px+dd*py+ff)
@@ -207,7 +207,7 @@ def evidence_issues(scene,samples,schedule,width,height):
                 if value<q["min_fraction"]:raise ValueError("Typed model has no observed relative change")
         except (KeyError,ValueError,TypeError,ZeroDivisionError) as exc:
             issues.append(f"{tr['clause']}: {exc}")
-    if scene.get("style") in ("flat_v2_3_3","flat_v2_3_4"):
+    if scene.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5"):
         from causal_models import evidence
         issues.extend(evidence(scene,samples,schedule,width,height))
     return issues

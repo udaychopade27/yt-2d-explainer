@@ -52,6 +52,9 @@ def _visible_shapes(node):
 
 def validate_art(beat):
     s=beat["scene"]; available=parts(s)
+    profiles=PROFILES
+    if s.get("style")=="flat_v2_3_5":
+        from illustration_v235 import PROFILES as profiles
     for entity,art in s["creative_plan"]["art"].items():
         target=available[s["entity_parts"][entity]]
         if art["form"]=="symbol":
@@ -65,9 +68,9 @@ def validate_art(beat):
         # be SVG groups or actual visible geometry, not names on empty shapes.
         descendants=set(target.iter())-{target}
         shapes=_visible_shapes(target)
-        if profile in PROFILES and not PROFILES[profile]<=components.keys():
+        if profile in profiles and not profiles[profile]<=components.keys():
             raise ValueError("Missing recognition cues for "+profile)
-        if profile not in PROFILES and profile!="custom":
+        if profile not in profiles and profile!="custom":
             raise ValueError("Unknown recognition profile")
         if any(v not in available or available[v] not in descendants or not _visible_shapes(available[v]) for v in components.values()):
             raise ValueError("Recognition components must bind actual descendant geometry")
@@ -104,7 +107,7 @@ def validate_scene(beat):
     for l in s["layers"]:
         if "character_identity" in l:
             ident=l["character_identity"];validate_identity(ident)
-            if ident["id"] in actors or ident!=d["characters"].get(ident["id"]) or l["svg"]!=actor(ident,l.get("expression","neutral")):
+            if ident["id"] in actors or ident!=d["characters"].get(ident["id"]) or l["svg"]!=actor(ident,l.get("expression","neutral"),revised=s.get("style")=="flat_v2_3_5"):
                 raise ValueError("Changed or unregistered character design")
             actors[ident["id"]]=l
         elif l.get("library_asset","").startswith("character/") and d["mode"]=="character":
