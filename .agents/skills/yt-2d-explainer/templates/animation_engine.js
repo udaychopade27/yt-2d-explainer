@@ -14,12 +14,34 @@ function applyValue(el,v) {
   el.style.opacity=v.opacity;
 }
 function apply(el,frames,t){applyValue(el,sample(frames,t));}
+// Reference tagged SVG geometry using the same layer IDs as the scene graph.
+function taggedPart(key) {
+  const idx=scene.layers.findIndex(l=>key.startsWith(l.id+":"));
+  if(idx<0)throw Error("Unknown visual layer");
+  return [...elements[idx].querySelectorAll("[data-visual-part]")].find(n=>n.getAttribute("data-visual-part")===key.slice(scene.layers[idx].id.length+1));
+}
+function screenPoint(node,point) {
+  const m=node.getScreenCTM();
+  if(!m)throw Error("Missing SVG transform");
+  const p=new DOMPoint(point[0],point[1]).matrixTransform(m);
+  return [p.x,p.y];
+}
+function updateTethers() {
+  for(const t of scene.tethers||[]) {
+    const line=taggedPart(t.line), inv=line.getScreenCTM().inverse();
+    for(const [k,i] of [["a",1],["b",2]]) {
+      const p=screenPoint(taggedPart(t[k].part),t[k].point);
+      const v=new DOMPoint(...p).matrixTransform(inv);
+      line.setAttribute("x"+i,v.x);line.setAttribute("y"+i,v.y);
+    }
+  }
+}
 window.setProgress=function(p,graph=null) {
   const t=Math.max(0,Math.min(1,Number(p)||0));
   apply(camera,scene.camera,t);
   elements.forEach((el,i)=>{const layer=scene.layers[i];if(graph){applyValue(el,graph.values[layer.id]);}else{apply(el,layer.keyframes,t);}if(layer.rig)window.applyCharacterRig(el,layer.rig,graph?.values[layer.id]?.rig_progress??t);});
   if(graph)window.drawConnections(camera,graph.connectors,graph.progress);
-  if(["flat_v2_3_2","flat_v2_3_3"].includes(scene.style)&&graph?.parts){
+  if(["flat_v2_3_2","flat_v2_3_3","flat_v2_3_4"].includes(scene.style)&&graph?.parts){
     for(const tr of graph.parts){
       const i=scene.layers.findIndex(l=>tr.part.startsWith(l.id+":"));
       const part=tr.part.slice(scene.layers[i].id.length+1);
@@ -30,6 +52,7 @@ window.setProgress=function(p,graph=null) {
       if(tr.opacity!==null)n.style.opacity=String(tr.opacity);
     }
   }
+  if(scene.style==="flat_v2_3_4")updateTethers();
   particles.forEach(({el,x,y,phase,config,size})=>{
     const progress=(phase+t)%1;
     const wrap=v=>((v%100)+100)%100;

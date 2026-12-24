@@ -25,7 +25,7 @@ def caption_masks(words,aspect,duration,placements=None):
     if not result: raise ValueError("No rendered caption masks detected")
     return result
 
-def report(beats,project,aspect):
+def report(beats,project,aspect,folder=None):
     from media_validation import check_words, audio_duration
     from render_safety import check_lines
     from render_2d import compute_beat_durations,caption_placements
@@ -35,9 +35,15 @@ def report(beats,project,aspect):
     ds=compute_beat_durations(lines,duration); windows,warnings=schedules(beats,words,ds)
     masks=caption_masks(words,aspect,duration,caption_placements(beats))
     blocked=set(); elapsed=0; samples=0
-    for b,d,ws in zip(beats,ds,windows):
+    for index,(b,d,ws) in enumerate(zip(beats,ds,windows)):
         scene=b["scene"]
-        if scene.get("style") not in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3"):elapsed+=d;continue
+        if scene.get("style") not in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4"):elapsed+=d;continue
+        if scene.get("style")=="flat_v2_3_4":
+            from part_quality import check_beat
+            if folder is None: folder=project/"renders"/("beats_"+aspect.replace(":","x"))
+            geo=load(Path(folder)/f"geometry_{index:03d}.json")
+            problems,n=check_beat(b,geo,elapsed,d,masks,ws)
+            blocked.update(f"{b['id']}: {p}" for p in problems); samples+=n; elapsed+=d; continue
         for t,mask in masks:
             if elapsed<=t<elapsed+d:
                 samples+=1
@@ -59,4 +65,4 @@ def report(beats,project,aspect):
                     blocked.add(f"{b['id']}: {lid} leaves critical subject safe area")
         elapsed+=d
     return {"blocked":sorted(blocked),"warnings":warnings,"caption_samples":samples,"event_windows":windows,
-            "note":"Sampled actual bright-caption masks and conservative projected layer boxes; not semantic or pixel-perfect collision detection."}
+            "note":("Time-aligned rendered critical-part bounds and caption masks (conservative rectangles)." if any(b["scene"].get("style")=="flat_v2_3_4" for b in beats) else "Sampled actual bright-caption masks and conservative projected layer boxes; not semantic or pixel-perfect collision detection.")}

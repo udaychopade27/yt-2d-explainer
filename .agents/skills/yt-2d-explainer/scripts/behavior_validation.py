@@ -39,7 +39,7 @@ def validate_behavior(beat):
             if any(z["child"]==rl for z in graph.get("relations",[])): raise ValueError("Behavior reference cannot be attached")
             if any(sample(layers[al]["keyframes"],u)!=sample(layers[al]["keyframes"],0) for u in (.25,.5,.75,1)):
                 raise ValueError("Use part behavior, not entire layer motion")
-            if layers[al].get("rig") and layers[al]["rig"]!="hold": raise ValueError("Part behavior conflicts with active rig")
+            if kind!="act" and layers[al].get("rig") and layers[al]["rig"]!="hold": raise ValueError("Part behavior conflicts with active rig")
             # Transform only a tagged group with independent geometry; parent/child
             # references cannot be treated as separate actors.
             node=available[a]
@@ -52,11 +52,11 @@ def validate_behavior(beat):
             if not (q["dx"] or q["dy"]): raise ValueError("Zero motion")
             if kind=="settle" and (q["dy"]<=0 or abs(q["dx"])>q["dy"]): raise ValueError("Settling must descend relative to container")
         elif kind=="route":
-            if set(q)!={"waypoints","nodes","tolerance"} or not isinstance(q["waypoints"],list) or not 2<=len(q["waypoints"])<=12 or len(q["nodes"])!=len(q["waypoints"]) or (len(set(q["nodes"]))!=len(q["nodes"]) and not (s.get("style")=="flat_v2_3_3" and len(q["nodes"])>=4 and q["nodes"][0]==q["nodes"][-1] and len(set(q["nodes"][:-1]))==len(q["nodes"])-1)): raise ValueError("Route requires distinct waypoint nodes")
+            if set(q)!={"waypoints","nodes","tolerance"} or not isinstance(q["waypoints"],list) or not 2<=len(q["waypoints"])<=12 or len(q["nodes"])!=len(q["waypoints"]) or (len(set(q["nodes"]))!=len(q["nodes"]) and not (s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and len(q["nodes"])>=4 and q["nodes"][0]==q["nodes"][-1] and len(set(q["nodes"][:-1]))==len(q["nodes"])-1)): raise ValueError("Route requires distinct waypoint nodes")
             for v in q["waypoints"]:
                 if not isinstance(v,list) or len(v)!=2: raise ValueError("Invalid route waypoint")
                 for x in v:number(x,-500,500)
-            if q["waypoints"][0]!=[0,0] or (len({tuple(x) for x in q["waypoints"]})!=len(q["waypoints"]) and not (s.get("style")=="flat_v2_3_3" and q["nodes"][0]==q["nodes"][-1] and q["waypoints"][0]==q["waypoints"][-1] and len({tuple(x) for x in q["waypoints"][:-1]})==len(q["waypoints"])-1)): raise ValueError("Route starts at origin and visits distinct locations")
+            if q["waypoints"][0]!=[0,0] or (len({tuple(x) for x in q["waypoints"]})!=len(q["waypoints"]) and not (s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and q["nodes"][0]==q["nodes"][-1] and q["waypoints"][0]==q["waypoints"][-1] and len({tuple(x) for x in q["waypoints"][:-1]})==len(q["waypoints"])-1)): raise ValueError("Route starts at origin and visits distinct locations")
             if any(x not in bindings.values() or x==a for x in q["nodes"]): raise ValueError("Route nodes must be essential visual entities")
             if any(any(sample(layers[x.split(":")[0]]["keyframes"],u)!=sample(layers[x.split(":")[0]]["keyframes"],0) for u in (.25,.5,.75,1)) for x in q["nodes"]): raise ValueError("Route nodes must stay stationary")
             number(q["tolerance"],.01,.15)
@@ -73,6 +73,12 @@ def validate_behavior(beat):
             if abs(q["factor"]-1)<.05: raise ValueError("Insufficient state change")
         elif kind=="reveal":
             if q!={"from":0,"to":1}: raise ValueError("Reveal requires hidden-to-visible state")
+        elif kind=="act":
+            if s.get("style")!="flat_v2_3_4" or set(q)!={"gesture","min_fraction"} or q["gesture"] not in {"walk","reach","react"} or layers[al].get("rig")!=q["gesture"] or "character_identity" not in layers[al] or not node.get("data-rig-joint"):
+                raise ValueError("Act requires a registered actor joint and authored gesture")
+            number(q["min_fraction"],.005,.5)
+        elif kind=="conceal":
+            if s.get("style")!="flat_v2_3_4" or q!={"from":1,"to":0}: raise ValueError("Conceal requires V2.3.4 visible-to-hidden state")
         elif kind=="model":
             if set(q)!={"index","channel","min_fraction"} or type(q["index"]) is not int or not 0<=q["index"]<len(graph.get("models",[])): raise ValueError("Bind actual typed model")
             m=graph["models"][q["index"]]
@@ -92,12 +98,12 @@ def validate_behavior(beat):
     if not isinstance(quantities,list) or len(quantities)!=len(p["quantities"]): raise ValueError("Every declared quantity needs evidence")
     for q,b in zip(p["quantities"],quantities):
         if not isinstance(b,dict) or set(b)!={"kind","index","field","reason"}: raise ValueError("Invalid quantity evidence")
-        if s.get("style")=="flat_v2_3_3" and b["kind"]=="orbit_elapsed":
+        if s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and b["kind"]=="orbit_elapsed":
             if type(b["index"]) is not int or not 0<=b["index"]<len(graph.get("models",[])):raise ValueError("Invalid orbital model index")
             m=graph["models"][b["index"]]
             if m["kind"]!="orbit" or m.get("period_unit")!=q["unit"] or b["field"]!="period" or not math.isclose(abs(m["sweep"])*m["period"]/360,q["value"],rel_tol=.001): raise ValueError("Elapsed time contradicts orbit sweep")
             continue
-        if s.get("style")=="flat_v2_3_3" and q["unit"] in ("months","years","days","hours","seconds") and any(m["kind"]=="orbit" for m in graph.get("models",[])):
+        if s.get("style") in ("flat_v2_3_3","flat_v2_3_4") and q["unit"] in ("months","years","days","hours","seconds") and any(m["kind"]=="orbit" for m in graph.get("models",[])):
             raise ValueError("Orbital elapsed quantity must bind orbit_elapsed")
         if b["kind"]=="review":
             required_text(b,"reason")
@@ -113,7 +119,7 @@ def track_values(scene,t,schedule):
     out=[]
     for tr in scene.get("behaviors",[]):
         k=tr["kind"];q=tr["parameters"]
-        if k=="model":continue
+        if k in ("model","act"):continue
         a,b=schedule[tr["event"]]; u=max(0,min(1,(t-a)/(b-a)))
         value="";opacity=None
         if k in ("translate","settle"): value=f"translate({q['dx']*u} {q['dy']*u})"
@@ -126,8 +132,9 @@ def track_values(scene,t,schedule):
         elif k=="scale":
             x,y=q["pivot"];f=1+(q["factor"]-1)*u;value=f"translate({x} {y}) scale({f}) translate({-x} {-y})"
         elif k=="reveal":opacity=u
+        elif k=="conceal":opacity=1-u
         out.append({"part":tr["subject"],"transform":value,"opacity":opacity})
-    if scene.get("style")=="flat_v2_3_3":
+    if scene.get("style") in ("flat_v2_3_3","flat_v2_3_4"):
         from causal_models import dependent_tracks
         out.extend(dependent_tracks(scene,t,schedule))
     return out
@@ -153,7 +160,7 @@ def evidence_issues(scene,samples,schedule,width,height):
         try:
             start,end=at(0),at(1)
             r0,r1=at(0,ref),at(1,ref)
-            if not end["visible"] or not r0["visible"] or not r1["visible"]: raise ValueError("Invisible outcome/reference")
+            if (k!="conceal" and not end["visible"]) or not r0["visible"] or not r1["visible"]: raise ValueError("Invisible outcome/reference")
             if k!="reveal" and not start["visible"]:raise ValueError("Invisible action subject")
             # Relative to camera-free coordinates, reference must not move in internal behaviors.
             if k!="model" and any(math.dist(center(r0["neutral"]),center(x["parts"][ref]["neutral"]))>eps for x in samples if a<=x["progress"]<=b):
@@ -175,12 +182,24 @@ def evidence_issues(scene,samples,schedule,width,height):
             elif k=="rotate":
                 # Sample increments to allow complete turns without angle wrapping.
                 angles=[angle(at(i/8)) for i in range(9)]
+                if scene.get("style")=="flat_v2_3_4":
+                    px,py=q["pivot"]
+                    def screen(v):
+                        aa,bb,cc,dd,ee,ff=v["matrix"];return (aa*px+cc*py+ee,bb*px+dd*py+ff)
+                    anchor=screen(start);x,y=anchor
+                    if not any(box[0]-eps<=x<=box[2]+eps and box[1]-eps<=y<=box[3]+eps for box in (start["neutral"],r0["neutral"])):raise ValueError("Rotation pivot is outside subject and reference")
+                    if any(math.dist(anchor,screen(at(i/8)))>eps for i in range(9)):raise ValueError("Rotation pivot drifts")
                 if abs(sum(diff_angle(x,y) for x,y in zip(angles,angles[1:]))-math.radians(q["degrees"]))>math.radians(3):raise ValueError("Rotation not rendered")
             elif k=="scale":
                 def mag(p):return math.hypot(*p["matrix"][:2])
                 if abs(mag(end)/mag(start)-q["factor"])>.04:raise ValueError("Scale state change not rendered")
             elif k=="reveal":
                 if start["visible"] or not end["visible"]:raise ValueError("Reveal state absent")
+            elif k=="act":
+                moved=max(math.dist(center(start["neutral"]),center(at(i/8)["neutral"])) for i in range(9))/short
+                if moved<q["min_fraction"]:raise ValueError("Actor gesture lacks visible joint movement")
+            elif k=="conceal":
+                if not start["visible"] or end["visible"]:raise ValueError("Conceal state absent")
             elif k=="model":
                 d0=center(r0["neutral"]);d1=center(r1["neutral"])
                 relx=dx-(d1[0]-d0[0]);rely=dy-(d1[1]-d0[1])
@@ -188,7 +207,7 @@ def evidence_issues(scene,samples,schedule,width,height):
                 if value<q["min_fraction"]:raise ValueError("Typed model has no observed relative change")
         except (KeyError,ValueError,TypeError,ZeroDivisionError) as exc:
             issues.append(f"{tr['clause']}: {exc}")
-    if scene.get("style")=="flat_v2_3_3":
+    if scene.get("style") in ("flat_v2_3_3","flat_v2_3_4"):
         from causal_models import evidence
         issues.extend(evidence(scene,samples,schedule,width,height))
     return issues

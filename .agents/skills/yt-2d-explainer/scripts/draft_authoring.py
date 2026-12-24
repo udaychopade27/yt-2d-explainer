@@ -61,7 +61,7 @@ def materialize(draft_data, research, assignments):
     if not isinstance(mapping,dict) or set(mapping)!={b["id"] for b in draft_data["beats"]}:
         raise ValueError("One explicit authored visual and narration mapping per draft beat required")
     standard=assignments.get("visual_standard")
-    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3"): raise ValueError("Unknown visual standard")
+    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4"): raise ValueError("Unknown visual standard")
     beats=[]
     for b in draft_data["beats"]:
         a=mapping[b["id"]]
@@ -80,19 +80,22 @@ def materialize(draft_data, research, assignments):
         out={"id":b["id"],"role":b["role"],"text":text,"claim_ids":b["claim_ids"],"visual_type":visual,key:payload}
         if "editorial_exception" in b: out["editorial_exception"]=b["editorial_exception"]
         beats.append(out)
-    if standard in ("flat_v2_3_2","flat_v2_3_3"):
+    if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4"):
         from semantic_plan import lock_plan
         plans=lock_plan(beats,assignments.get("semantic_plan"))
         for b in beats:
             b["scene"]["semantic_plan"]=plans[b["id"]];b["scene"]["semantic_plan_sha256"]=digest(plans[b["id"]])
-    if standard=="flat_v2_3_3":
+    if standard in ("flat_v2_3_3","flat_v2_3_4"):
         from creative_v333 import bind
+        bind({"beats":beats},assignments)
+    if standard=="flat_v2_3_4":
+        from creative_v234 import bind
         bind({"beats":beats},assignments)
     episode=validate({"schema_version":2,"topic":draft_data["topic"],"format":draft_data["format"],"aspect":draft_data["aspect"],
                       "target_seconds":draft_data["target_seconds"],"beats":beats,
                       **({"render_profile":"cinematic_v2"} if any(b["visual_type"]=="CINEMATIC" for b in beats) else {}),
                       **({"visual_standard":standard} if standard else {}),
-                      **({"semantic_author":required_text(assignments,"semantic_author")} if standard in ("flat_v2_3_2","flat_v2_3_3") else {}),
+                      **({"semantic_author":required_text(assignments,"semantic_author")} if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4") else {}),
                       "open_loops":assignments.get("open_loops",draft_data["open_loops"]),
                       "draft_sha256":digest(draft_data),"authoring_status":"draft_requires_review"})
     from retention_v2 import audit_retention

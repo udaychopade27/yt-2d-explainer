@@ -62,7 +62,7 @@ def audio_inputs(episode, project):
     low, high, _ = PROFILES[episode["format"]]
     if not low <= duration <= high:
         raise ValueError(f"Rendered narration duration {duration:.2f}s outside {low}..{high}s")
-    if episode.get("visual_standard")=="flat_v2_3_3":
+    if episode.get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4"):
         from creative_v333 import duration_check
         duration_check(episode);duration_check(episode,duration)
     lines = load(asset_path(project,"data/lines.json"))["lines"]
