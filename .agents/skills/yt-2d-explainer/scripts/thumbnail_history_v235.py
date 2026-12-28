@@ -32,6 +32,20 @@ def validate(doc):
     if not isinstance(doc,dict) or doc.get("version")!=2 or not isinstance(doc.get("scope"),list) or not doc["scope"] or not all(isinstance(x,str) and x.strip() for x in doc["scope"]) or not isinstance(doc.get("sources"),list) or not all(valid_row(r) for r in doc["sources"]):raise ValueError("Invalid persistent thumbnail history")
     return doc
 
+def archive_member(names, project, rel):
+    """Resolve exact colocated path, then unique project-qualified suffix only."""
+    relative=PurePosixPath(rel)
+    def safe(n):
+        q=PurePosixPath(n)
+        return not q.is_absolute() and ".." not in q.parts and "\\" not in n and ":" not in n and not n.startswith("/") and str(q)==n
+    if not safe(rel) or not safe(str(project)):raise ValueError("Invalid archive source path")
+    exact=str(project/relative)
+    if exact in names:return exact
+    suffix=str(PurePosixPath(project.name)/relative)
+    matches=[n for n in names if safe(n) and (n==suffix or n.endswith("/"+suffix))]
+    if len(matches)!=1:raise ValueError("Missing or ambiguous archive source: "+exact)
+    return matches[0]
+
 def collect(roots,archives,current,previous=None):
     current=Path(current).resolve();rows=[];scope=[]
     if previous:
@@ -51,7 +65,7 @@ def collect(roots,archives,current,previous=None):
         scope.append("archive:"+archive.name+":"+hashcode)
         with zipfile.ZipFile(archive) as z:
             names=z.namelist()
-            if len(set(names))!=len(names):raise ValueError("Duplicate archive names")
+            if len({n.casefold() for n in names})!=len(names):raise ValueError("Duplicate archive names")
             for n in sorted(x for x in names if x.endswith("/growth_v2/packaging.json")):
                 project=PurePosixPath(n).parent.parent
                 if project.name==current.name:continue
@@ -59,7 +73,7 @@ def collect(roots,archives,current,previous=None):
                 for rel in sorted({i for v in doc for i in v["images"]}):
                     relative=PurePosixPath(rel)
                     if relative.is_absolute() or ".." in relative.parts or "\\" in rel:raise ValueError("Invalid archive source path")
-                    name=str(project/relative)
+                    name=archive_member(names,project,rel)
                     if z.getinfo(name).file_size>25*1024*1024:raise ValueError("Excessive thumbnail source")
                     rows.append({"project":project.name,"source":rel,**fingerprint(z.read(name))})
     if not scope:raise ValueError("Provide explicit history sources or a previous persistent inventory")
