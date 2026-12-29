@@ -15,7 +15,7 @@ def expect(obj,fields,label):
         raise ValueError(label+" requires exactly "+fields)
     return obj
 
-def compile_spec(spec):
+def compile_spec(spec, *, standard=STANDARD, extra=None):
     expect(spec,"episode semantic_author direction story shots","Creative specification")
     ep=copy.deepcopy(spec["episode"]); rows=spec["shots"]
     if set(rows)!={b["id"] for b in ep["beats"]}:raise ValueError("Exactly one shot specification per locked beat")
@@ -25,7 +25,7 @@ def compile_spec(spec):
     for b in ep["beats"]:
         bid=b["id"];r=rows[bid]
         expect(r,"scene entities clauses quantities claims shot grounding attachments","Shot")
-        scene=scene_from_spec(r["scene"],ep["aspect"],STANDARD)
+        scene=scene_from_spec(r["scene"],ep["aspect"],standard)
         # Reject conflicts, rather than trusting stale generated contract data.
         reserved={"semantic_plan","creative_plan","editorial_shot","visual_story","narrative_shot","narrative_story","action_intent","creative_direction","direction_v238"}
         if any(k in scene or k+"_sha256" in scene for k in reserved):raise ValueError("Scene contains compiled contracts; author only source spec")
@@ -73,8 +73,9 @@ def compile_spec(spec):
         plans["action_intent"][bid]={"clauses":intents,"claims":r["claims"],"grounding":r["grounding"],"shot_purpose":sh["viewer_after"]}
         doc={"clauses":obligations,"shot":{k:sh[k] for k in ("viewer_before","viewer_after","stage","reuse")}|{"camera_reason":sh["composition"]["framing"]},"art":v238art,"attachments":r["attachments"]}
         scene["direction_v238"]=doc;scene["direction_v238_sha256"]=digest(doc)
+        if extra: extra(b, r, scene)
         scenes[bid]=scene
-    assignments={"visual_standard":STANDARD,"episode_sha256":digest(ep),"semantic_author":spec["semantic_author"],"beats":scenes}
+    assignments={"visual_standard":standard,"episode_sha256":digest(ep),"semantic_author":spec["semantic_author"],"beats":scenes}
     for k,v in plans.items():
         assignments[k]={"script_sha256":lock,"beats":v}
     assignments["direction_plan"]={"script_sha256":lock,"direction":spec["direction"],"shots":plans["direction_plan"]}

@@ -41,10 +41,10 @@ def audit(project, episode):
     def packaging():
         variants = load(base/"packaging.json")
         issues=audit_variants(variants)
-        if not issues and episode.get("visual_standard") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+        if not issues and episode.get("visual_standard") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
             from thumbnail_quality import audit_v231_art
             issues=audit_v231_art(variants,project,episode.get("visual_standard"))
-        return issues or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2",connected=episode.get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"))
+        return issues or audit_exports(variants,project,cinematic=episode.get("render_profile")=="cinematic_v2",connected=episode.get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"))
     def media():
         duration,_=audio_inputs(episode,project)
         from publish_kit import chapters
@@ -169,11 +169,11 @@ def main():
                 if issues: raise SystemExit(1)
                 return
             if not args.font: raise ValueError("--font required")
-            if target.exists() and load(target).get("visual_standard") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+            if target.exists() and load(target).get("visual_standard") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
                 from thumbnail_quality import audit_v231_art
                 issues=audit_variants(variants) or audit_v231_art(variants,args.project,load(target).get("visual_standard"))
                 if issues: raise ValueError("; ".join(issues))
-            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2",connected=target.exists() and load(target).get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"))]))
+            print(json.dumps([str(p) for p in render_variants(variants,args.project,args.project/"growth_v2"/"thumbnails",args.font,cinematic=target.exists() and load(target).get("render_profile")=="cinematic_v2",connected=target.exists() and load(target).get("visual_standard") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"))]))
             return
         if args.topics:
             from topic_discovery import rank

@@ -7,8 +7,8 @@ description: Produce deterministic, illustrated and animated-SVG 2D explainer vi
 
 Lean 3-stage pipeline for `@SurvivalLogic` faceless 2D explainer videos with **zero text-only slides** and **zero script-to-visual drift**.
 
-## New cinematic projects (V2.3.8)
-Use the portable [V2.3.8 entry point](../yt-2d-explainer-v238/SKILL.md) and [implementation guide](../../../docs/CINEMATIC_V2_3_8.md) for new opt-in flat_v2_3_8 projects, not the legacy examples below. The skill—not session history—defines the creative workflow. Preserve all earlier profiles and approval gates.
+## New cinematic projects (V2.3.9)
+Use the portable [V2.3.9 entry point](../yt-2d-explainer-v239/SKILL.md) and [implementation guide](../../../docs/CINEMATIC_V2_3_9.md) for new opt-in flat_v2_3_9 projects, not the legacy examples below. The skill—not session history—defines the creative workflow. Preserve all earlier profiles and approval gates.
 
 ## Channel Memory & Brand Standards (Read-In-Place)
 Read your existing channel memory directly from `D:\video` rather than duplicating it:

@@ -8,7 +8,7 @@ Run from repository root:
 
     python .agents/skills/yt-2d-explainer/scripts/authoring_v238.py SPEC.json --out NEW_DIRECTORY
 
-NEW_DIRECTORY must not exist. The compiler derives locked flat_assignments.json and episode.json from one source, rather than maintaining seven redundant contract trees. It does not author scene art, research, voice, packaging or approval records. A minimal synthetic regression-only example is examples/v238-regression-spec.json (not publishable, example.org is a test source). Read V2.3.7 and earlier guides for source episode, native scene and individual field semantics. Keep the source spec immutable during any independent benchmark.
+NEW_DIRECTORY must not exist. The compiler derives locked flat_assignments.json and episode.json from one source, rather than maintaining seven redundant contract trees. It does not author scene art, research, voice, packaging or approval records. A minimal synthetic regression-only example is docs/examples/v238-regression-spec.json (not publishable, example.org is a test source). Read V2.3.7 and earlier guides for source episode, native scene and individual field semantics. Keep the source spec immutable during any independent benchmark.
 
 Top-level fields: episode (locked narration episode), semantic_author, direction (V234 episode direction), story (V236 narrative story), shots (map each beat ID to one row). Each row has scene (native layers, graph without events/behaviors), entities, clauses, quantities, claims, shot, grounding, attachments.
 

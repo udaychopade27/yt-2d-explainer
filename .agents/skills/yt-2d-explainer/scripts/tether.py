@@ -5,7 +5,7 @@ from visual_contract import parts
 def validate_tethers(scene):
     available=parts(scene); seen=set(); markers=set()
     for item in scene.get("tethers",[]):
-        if set(item)!={"line","a","b","tolerance"} and not (scene.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and set(item)=={"line","a","b","tolerance","markers"}):
+        if set(item)!={"line","a","b","tolerance"} and not (scene.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and set(item)=={"line","a","b","tolerance","markers"}):
             raise ValueError("Invalid dynamic tether")
         line=item["line"]
         if line in seen or line not in available or available[line].tag.split("}")[-1]!="line":

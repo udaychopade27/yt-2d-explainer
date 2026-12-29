@@ -95,7 +95,7 @@ def diversity_issues(beats,frames,distance):
     """
     result=[];n=len(frames)
     for i in range(n):
-        if beats[i].get("scene",{}).get("style") not in (STANDARD,"flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):continue
+        if beats[i].get("scene",{}).get("style") not in (STANDARD,"flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):continue
         if i>=2 and all(distance(frames[i],frames[j])<.025 for j in (i-1,i-2)):
             result.append(beats[i]["id"]+": three consecutive near-identical compositions")
         for period in range(2,9):

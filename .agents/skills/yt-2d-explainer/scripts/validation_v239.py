@@ -1,0 +1,72 @@
+"""Fail-closed aggregate draft verdict. No generated approval, no publishing."""
+import argparse
+from pathlib import Path
+from episode_schema import load,save,digest,validate
+from release_manifest import sha
+
+def aggregate(report,qa,missing=(),review_issues=()):
+    blocked=list(dict.fromkeys(report.get("blocked",[])+report.get("connected",{}).get("blocked",[])+qa.get("issues",[])))
+    warnings=list(dict.fromkeys(report.get("warnings",[])+report.get("connected",{}).get("warnings",[])+qa.get("warnings",[])))
+    missing=list(missing)
+    return {"status":"FAIL" if blocked else "BLOCKED" if missing else "REVIEW_REQUIRED" if review_issues or warnings else "TECHNICAL_PASS_REVIEW_PENDING",
+            "blocked":blocked,"warnings":warnings,"missing":missing,"review_issues":list(review_issues),"creative_approved":False}
+
+def freeze_attribution(qa,beats,windows,timings):
+    """Report the affected spoken event, not just an unexplained timestamp."""
+    from media_qa import overlap
+    rows=[]
+    for interval in qa.get("freeze",[]):
+        for b,window,(at,duration) in zip(beats,windows,timings):
+            for event,(a,z) in window.items():
+                seconds=[at+a*duration,at+z*duration]
+                if overlap(interval,seconds)>=.75:
+                    rows.append({"beat":b["id"],"event":event,"freeze":interval,"event_seconds":seconds})
+    return rows
+
+def assess(project,episode):
+    from visual_quality import motion_report,geometry_evidence,event_evidence
+    from connected_quality import report as connected_report
+    from media_qa import check_report
+    from render_safety import preview_key
+    from render_2d import TEMPLATE_HTML
+    project=Path(project); folder=project/"renders"/("beats_"+episode["aspect"].replace(":","x"))
+    report={};qa={};missing=[]; hashes={}
+    try:
+        validate(episode)
+        if episode.get("visual_standard")!="flat_v2_3_9":raise ValueError("Expected V2.3.9 episode")
+    except (ValueError,KeyError,TypeError) as exc:
+        return aggregate({"blocked":[str(exc)]},{})
+    try:
+        beats=episode["beats"]; key=preview_key(beats,project,episode["aspect"],TEMPLATE_HTML)
+        saved=load(folder/"motion_manifest.json")
+        # Never allow declared blockers to disappear behind a stale evidence failure.
+        report=saved
+        current=motion_report(beats,folder)
+        current["connected"]=connected_report(beats,project,episode["aspect"],folder)
+        current["blocked"].extend(current["connected"]["blocked"]);current["warnings"].extend(current["connected"]["warnings"])
+        current["event_samples"]=event_evidence(beats,folder,current["connected"]["event_windows"])
+        current["geometry_evidence"],blocked=geometry_evidence(beats,folder,current["connected"]["event_windows"])
+        current["blocked"].extend(blocked)
+        if saved!={"key":key,**current}:raise ValueError("Stale/mismatched motion manifest")
+        report=current;hashes["motion_manifest"]=sha(folder/"motion_manifest.json")
+    except (OSError,ValueError,KeyError,TypeError) as exc:missing.append("Motion evidence: "+str(exc))
+    try:
+        video=project/"renders/DRAFT_animatic.mp4"
+        qa=load(video.with_suffix(".qa.json"))
+        if qa.get("video_sha256")!=sha(video):raise ValueError("Stale animatic QA")
+        if qa.get("decode_ok") is not True:qa.setdefault("issues",[]).append("Decode failed")
+        if not qa.get("issues"):check_report(video,video.with_suffix(".qa.json"))
+        hashes["animatic"]=sha(video);hashes["media_qa"]=sha(video.with_suffix(".qa.json"))
+    except (OSError,ValueError,KeyError,TypeError) as exc:missing.append("Animatic evidence: "+str(exc))
+    result=aggregate(report,qa,missing)
+    result["episode_sha256"]=digest(episode);result["evidence_sha256"]=hashes
+    if "motion_manifest" in hashes:
+        timings=[load(folder/f"geometry_{i:03d}.json")["timing"] for i in range(len(episode["beats"]))]
+        result["freeze_attribution"]=freeze_attribution(qa,episode["beats"],report["connected"]["event_windows"],timings)
+    return result
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument("--project",type=Path,required=True);p.add_argument("--episode",type=Path,required=True);a=p.parse_args()
+    result=assess(a.project,load(a.episode));save(a.project/"renders/v239_validation.json",result)
+    print(result);raise SystemExit(result["status"] in ("FAIL","BLOCKED"))
+if __name__=="__main__":main()

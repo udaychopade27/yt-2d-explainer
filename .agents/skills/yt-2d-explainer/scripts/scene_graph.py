@@ -45,11 +45,11 @@ def validate_graph(beat, *, artwork=False):
         tokens=[norm(w) for w in e["phrase"].split() if norm(w)]
         if not artwork and (not tokens or sum(narration[i:i+len(tokens)]==tokens for i in range(len(narration)))!=1): raise ValueError("Event phrase must occur exactly once in beat narration")
         finite(e["seconds"],.08,60)
-        if not isinstance(e["layers"],list) or not e["layers"] or len(set(e["layers"]))!=len(e["layers"]) or any(l not in layers or (l in driven and s.get("style") not in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8")) for l in e["layers"]): raise ValueError("Event requires unique existing driven layers")
-        if s.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and any(l in driven and any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in e["layers"]): raise ValueError("Outer transform cannot be driven by multiple events")
+        if not isinstance(e["layers"],list) or not e["layers"] or len(set(e["layers"]))!=len(e["layers"]) or any(l not in layers or (l in driven and s.get("style") not in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9")) for l in e["layers"]): raise ValueError("Event requires unique existing driven layers")
+        if s.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and any(l in driven and any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in e["layers"]): raise ValueError("Outer transform cannot be driven by multiple events")
         driven.update(e["layers"])
         if not any(l in entities for l in e["layers"]): raise ValueError("Event must drive a required entity")
-        if not any(any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in e["layers"]) and not (s.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and any(tr.get("event")==e["id"] and tr.get("kind")!="model" for tr in s.get("behaviors",[]))): raise ValueError("Event has no animated transform")
+        if not any(any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in e["layers"]) and not (s.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and any(tr.get("event")==e["id"] and tr.get("kind")!="model" for tr in s.get("behaviors",[]))): raise ValueError("Event has no animated transform")
     if not events and not artwork and (not isinstance(g.get("static_reason"),str) or not g["static_reason"].strip()): raise ValueError("Explain intentionally static beat")
     if not events and not artwork and any(any(sample(layers[l]["keyframes"],t)!=sample(layers[l]["keyframes"],0) for t in (.25,.5,.75,1)) for l in entities): raise ValueError("Animated required entities need narration events")
     rels=g.get("relations",[])
@@ -96,8 +96,8 @@ def validate_graph(beat, *, artwork=False):
             if beam["id"] not in driven or len({f.get("rotation",0) for f in beam["keyframes"]})<2: raise ValueError("Lever beam must rotate on its narrated event")
             if beam["id"] in links:
                 support=layers[links[beam["id"]]]
-                if (support["id"] in links and s.get("style") not in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8")) or any(sample(support["keyframes"],t)!=sample(support["keyframes"],0) for t in (.25,.5,.75,1)): raise ValueError("Lever support must remain fixed during demonstration")
-                if s.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+                if (support["id"] in links and s.get("style") not in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9")) or any(sample(support["keyframes"],t)!=sample(support["keyframes"],0) for t in (.25,.5,.75,1)): raise ValueError("Lever support must remain fixed during demonstration")
+                if s.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
                     ancestor=support["id"]
                     while ancestor in links:
                         ancestor=links[ancestor]
@@ -112,7 +112,7 @@ def validate_graph(beat, *, artwork=False):
             if abs(a[1]-pivot[1])>1e-6 or abs(b[1]-pivot[1])>1e-6 or d1*d2>=0 or abs(abs(d2/d1)-finite(m["ratio"],.1,100))>1e-5: raise ValueError("Lever anchors must straddle pivot at declared arm ratio")
             if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for f in beam["keyframes"]): raise ValueError("Lever demo requires fixed pivot and scale")
         elif kind=="orbit":
-            if s.get("style") not in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") or (set(m)-({"fixed_angle","period","period_unit"} if s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") else set()))!={"kind","center","body","light","radius","start_angle","sweep"} or (m["body"] in (m["center"],m["light"]) or (m["center"]==m["light"] and s.get("style") not in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"))) or any(m[k] not in entities for k in ("center","body","light")): raise ValueError("Invalid lit orbit")
+            if s.get("style") not in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") or (set(m)-({"fixed_angle","period","period_unit"} if s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") else set()))!={"kind","center","body","light","radius","start_angle","sweep"} or (m["body"] in (m["center"],m["light"]) or (m["center"]==m["light"] and s.get("style") not in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"))) or any(m[k] not in entities for k in ("center","body","light")): raise ValueError("Invalid lit orbit")
             finite(m["radius"],1,45);finite(m["start_angle"],-360,360);finite(m["sweep"],-360,360)
             if "fixed_angle" in m: finite(m["fixed_angle"],-360,360)
             if "period" in m or "period_unit" in m:
@@ -123,7 +123,7 @@ def validate_graph(beat, *, artwork=False):
             if any(sample(layers[m[k]]["keyframes"],t)!=sample(layers[m[k]]["keyframes"],0) for k in ("center","light") for t in (.25,.5,.75,1)): raise ValueError("Orbit center and light must stay fixed")
             if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for f in body["keyframes"]): raise ValueError("Orbit uses angle track, not free translation")
             if body["keyframes"][0].get("rotation",0)!=0 or body["keyframes"][-1].get("rotation",0)!=m["sweep"]: raise ValueError("Orbit angle track must match sweep")
-            expected="prop/planet_axis" if s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and "fixed_angle" in m else "prop/lit_sphere"
+            expected="prop/planet_axis" if s.get("style") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and "fixed_angle" in m else "prop/lit_sphere"
             if body.get("library_asset")!=expected: raise ValueError("Orbit requires matching lit sphere or fixed-axis planet asset")
         elif kind in ("pulley","gear","chain"):
             if set(m)!=({"kind","driver","follower","ratio","driver_teeth","follower_teeth"} if kind=="chain" else {"kind","driver","follower","ratio"}) or any(m[k] not in entities for k in ("driver","follower")) or m["driver"]==m["follower"]: raise ValueError("Invalid coupled mechanism")
@@ -137,12 +137,12 @@ def validate_graph(beat, *, artwork=False):
             if ea!=eb or not ea: raise ValueError("Coupled tracks must share narration event")
             if [f["t"] for f in a["keyframes"]]!=[f["t"] for f in b["keyframes"]]: raise ValueError("Coupled tracks require identical keyframe times")
             if kind=="chain":
-                if s.get("style") not in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") or ratio<=0: raise ValueError("Uncrossed chain requires positive ratio")
+                if s.get("style") not in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") or ratio<=0: raise ValueError("Uncrossed chain requires positive ratio")
                 na,nb=m["driver_teeth"],m["follower_teeth"]
                 if any(type(n) is not int or not 8<=n<=80 for n in (na,nb)) or abs(ratio-na/nb)>1e-6: raise ValueError("Chain ratio must match tooth counts")
                 from svg_factory import prop
                 from asset_library import tagged_svg
-                if any(l.get("svg") not in ((prop("sprocket",teeth=n),tagged_svg(prop("sprocket",teeth=n),"prop","sprocket")) if s.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") else (prop("sprocket",teeth=n),)) for l,n in ((a,na),(b,nb))): raise ValueError("Chain requires tooth-count-specific sprocket art")
+                if any(l.get("svg") not in ((prop("sprocket",teeth=n),tagged_svg(prop("sprocket",teeth=n),"prop","sprocket")) if s.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") else (prop("sprocket",teeth=n),)) for l,n in ((a,na),(b,nb))): raise ValueError("Chain requires tooth-count-specific sprocket art")
                 radius_a,radius_b=(_chain_radius(l,stage_size(s["aspect"])) for l in (a,b))
                 if abs(radius_a/radius_b-ratio)>.005: raise ValueError("Sprocket pitch radii must match tooth ratio")
                 if any(f.get("x",0) or f.get("y",0) or f.get("scale",1)!=1 for l in (a,b) for f in l["keyframes"]): raise ValueError("Chain axes must remain fixed")
@@ -233,8 +233,8 @@ def evaluate(scene,t,schedule):
             if r["inherit_rotation"]:v["rotation"]+=pv["rotation"]
             a=pose_point(l,v,r["child_anchor"],size);b=pose_point(p,pv,r["parent_anchor"],size)
             v["x"]+=(b[0]-a[0])*100/W;v["y"]+=(b[1]-a[1])*100/H
-        if scene.get("style") in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"): v["rig_progress"]=u
-        if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and "pan_depth" in l:
+        if scene.get("style") in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"): v["rig_progress"]=u
+        if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and "pan_depth" in l:
             cam=sample(scene["camera"],t)
             v["x"]+=(l["pan_depth"]-1)*cam["x"];v["y"]+=(l["pan_depth"]-1)*cam["y"]
         v["origin"]=pivot_css(l,size)
@@ -252,7 +252,7 @@ def evaluate(scene,t,schedule):
         v["x"]+=(target[0]-actual[0])*100/W;v["y"]+=(target[1]-actual[1])*100/H
     connectors=[{"kind":c["kind"],"points":[pose_point(layers[p["layer"]],values[p["layer"]],p["anchor"],size) for p in c["points"]]} for c in g.get("connectors",[])]
     for m in g.get("models",[]):
-        if m["kind"]=="orbit" and scene.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+        if m["kind"]=="orbit" and scene.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
             c=pose_point(layers[m["center"]],values[m["center"]],[50,50],size)
             r=m["radius"]*min(size)/100
             connectors.append({"kind":"orbit","points":[[c[0]+r*math.cos(i*math.tau/96),c[1]+r*math.sin(i*math.tau/96)] for i in range(97)]})
@@ -261,10 +261,10 @@ def evaluate(scene,t,schedule):
             connectors.append({"kind":"chain","points":chain_points(layers[a],layers[b],values[a],values[b],size),
                 "phase":values[a]["rotation"]*math.pi/180*_chain_radius(layers[a],size)})
     result={"values":values,"connectors":connectors,"progress":t}
-    if scene.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+    if scene.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
         from behavior_validation import track_values
         result["parts"]=track_values(scene,t,schedule)
-    if scene.get("style")=="flat_v2_3_8":
+    if scene.get("style") in ("flat_v2_3_8","flat_v2_3_9"):
         result["attachments"]=[a for a in scene.get("direction_v238",{}).get("attachments",[]) if schedule[a["event"]][0]<=t]
     return result
 

@@ -53,12 +53,14 @@ def _visible_shapes(node):
 def validate_art(beat):
     s=beat["scene"]; available=parts(s)
     profiles=PROFILES
-    if s.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+    if s.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
         from illustration_v235 import PROFILES as profiles
-    if s.get("style") in ("flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+    if s.get("style") in ("flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
         from illustration_v236 import PROFILES as profiles
-    if s.get("style")=="flat_v2_3_8":
+    if s.get("style") in ("flat_v2_3_8","flat_v2_3_9"):
         from illustration_v238 import PROFILES as profiles
+    if s.get("style")=="flat_v2_3_9":
+        from illustration_v239 import PROFILES as profiles
     for entity,art in s["creative_plan"]["art"].items():
         target=available[s["entity_parts"][entity]]
         if art["form"]=="symbol":
@@ -111,7 +113,7 @@ def validate_scene(beat):
     for l in s["layers"]:
         if "character_identity" in l:
             ident=l["character_identity"];validate_identity(ident)
-            if ident["id"] in actors or ident!=d["characters"].get(ident["id"]) or l["svg"]!=actor(ident,l.get("expression","neutral"),revised=s.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8")):
+            if ident["id"] in actors or ident!=d["characters"].get(ident["id"]) or l["svg"]!=actor(ident,l.get("expression","neutral"),revised=s.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9")):
                 raise ValueError("Changed or unregistered character design")
             actors[ident["id"]]=l
         elif l.get("library_asset","").startswith("character/") and d["mode"]=="character":
