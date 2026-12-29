@@ -828,6 +828,10 @@ def main() -> None:
                 from media_qa import inspect,planned,contact_sheet
                 windows,_=connected_schedules(beats[:selected],project_dir,durations[:selected])
                 qa=inspect(pending,args.aspect,12,sum(durations[:selected]),.5,words,planned(beats[:selected],durations[:selected],windows))
+                if beats_data.get("visual_standard")=="flat_v2_3_9" and name=="DRAFT_animatic.mp4":
+                    from episode_schema import digest
+                    from release_manifest import sha
+                    qa["v239_source"]={"episode_sha256":digest(beats_data),"input_sha256":{x:sha(project_dir/"data"/x) for x in ("lines.json","words.json","narration.wav")}}
                 save(renders_dir/(Path(name).stem+".qa.json"),qa)
                 if qa["decode_ok"]:
                     contact_sheet(pending,renders_dir/(Path(name).stem+".frames.png"),qa["video_seconds"])

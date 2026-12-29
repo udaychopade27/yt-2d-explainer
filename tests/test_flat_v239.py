@@ -61,6 +61,17 @@ class V239(unittest.TestCase):
     def test_exact_score(self):
         self.assertEqual(str(weighted({k:9 for k in MINIMA})),"9")
         with self.assertRaises(ValueError):weighted({"appeal":10})
+    def test_region_evidence(self):
+        from PIL import Image
+        from encoded_evidence_v239 import regional_delta
+        a=Image.new("RGB",(100,100),"black");b=a.copy()
+        b.putpixel((80,80),(255,255,255))
+        self.assertEqual(regional_delta([a,b],(0,0,50,50)),0)
+        b.paste("white",(10,10,30,30))
+        self.assertGreater(regional_delta([a,b],(0,0,50,50)),.1)
+    def test_freeze_attribution(self):
+        from validation_v239 import freeze_attribution
+        self.assertEqual(freeze_attribution({"freeze":[[6,7.2]]},[{"id":"b"}],[{"e":[.2,.8]}],[[5,5]])[0]["event"],"e")
     def test_assets(self):
         from illustration_v239 import ART
         for name in ART:

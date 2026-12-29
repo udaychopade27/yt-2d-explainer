@@ -30,7 +30,7 @@ def assess(project,episode):
     from render_safety import preview_key
     from render_2d import TEMPLATE_HTML
     project=Path(project); folder=project/"renders"/("beats_"+episode["aspect"].replace(":","x"))
-    report={};qa={};missing=[]; hashes={}
+    report={};qa={};missing=[]; hashes={};region=[]
     try:
         validate(episode)
         if episode.get("visual_standard")!="flat_v2_3_9":raise ValueError("Expected V2.3.9 episode")
@@ -47,18 +47,31 @@ def assess(project,episode):
         current["event_samples"]=event_evidence(beats,folder,current["connected"]["event_windows"])
         current["geometry_evidence"],blocked=geometry_evidence(beats,folder,current["connected"]["event_windows"])
         current["blocked"].extend(blocked)
-        if saved!={"key":key,**current}:raise ValueError("Stale/mismatched motion manifest")
+        if saved!={"key":key,**current}:
+            report={"blocked":saved.get("blocked",[])+current["blocked"],"warnings":saved.get("warnings",[])+current["warnings"]}
+            raise ValueError("Stale/mismatched motion manifest")
         report=current;hashes["motion_manifest"]=sha(folder/"motion_manifest.json")
     except (OSError,ValueError,KeyError,TypeError) as exc:missing.append("Motion evidence: "+str(exc))
     try:
         video=project/"renders/DRAFT_animatic.mp4"
         qa=load(video.with_suffix(".qa.json"))
         if qa.get("video_sha256")!=sha(video):raise ValueError("Stale animatic QA")
+        expected={"episode_sha256":digest(episode),"input_sha256":{x:sha(project/"data"/x) for x in ("lines.json","words.json","narration.wav")}}
+        if qa.get("v239_source")!=expected:raise ValueError("Animatic does not match locked episode/audio/word inputs")
         if qa.get("decode_ok") is not True:qa.setdefault("issues",[]).append("Decode failed")
         if not qa.get("issues"):check_report(video,video.with_suffix(".qa.json"))
         hashes["animatic"]=sha(video);hashes["media_qa"]=sha(video.with_suffix(".qa.json"))
     except (OSError,ValueError,KeyError,TypeError) as exc:missing.append("Animatic evidence: "+str(exc))
+    if "motion_manifest" in hashes and "animatic" in hashes:
+        try:
+            from encoded_evidence_v239 import evidence
+            geometry=[load(folder/f"geometry_{i:03d}.json") for i in range(len(episode["beats"]))]
+            region,region_warnings=evidence(video,episode,geometry,report["connected"]["event_windows"])
+            qa={**qa,"warnings":qa["warnings"]+region_warnings}
+        except (OSError,ValueError,KeyError,TypeError,__import__("subprocess").SubprocessError) as exc:
+            missing.append("Encoded subject evidence: "+str(exc))
     result=aggregate(report,qa,missing)
+    result["encoded_subject_samples"]=region
     result["episode_sha256"]=digest(episode);result["evidence_sha256"]=hashes
     if "motion_manifest" in hashes:
         timings=[load(folder/f"geometry_{i:03d}.json")["timing"] for i in range(len(episode["beats"]))]

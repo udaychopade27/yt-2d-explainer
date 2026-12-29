@@ -69,7 +69,7 @@ def input_manifest(project, episode):
     if episode.get("visual_standard") in ("flat_v2_3_8","flat_v2_3_9"):
         renderer_hashes.update({n:sha(scripts/n) for n in ("authoring_v238.py","creative_v238.py","illustration_v238.py","sequence_v238.py","creative_audit_v238.py")})
     if episode.get("visual_standard")=="flat_v2_3_9":
-        renderer_hashes.update({n:sha(scripts/n) for n in ("authoring_v239.py","creative_v239.py","illustration_v239.py","creative_audit_v239.py","validation_v239.py")})
+        renderer_hashes.update({n:sha(scripts/n) for n in ("authoring_v239.py","creative_v239.py","illustration_v239.py","creative_audit_v239.py","validation_v239.py","encoded_evidence_v239.py")})
     return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)},
             "renderer":renderer_hashes,"template":sha(scripts.parent/"templates/scene.html")}
 

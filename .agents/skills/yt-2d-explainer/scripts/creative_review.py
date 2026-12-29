@@ -77,6 +77,14 @@ def audit(episode,project,folder,report):
     if episode.get("visual_standard")=="flat_v2_3_9":
         from creative_audit_v239 import issues as v239_issues
         issues.extend(v239_issues(episode,r,report,folder))
+        from validation_v239 import assess
+        verdict=assess(project,episode)
+        if verdict["status"] in ("FAIL","BLOCKED"):issues.extend(verdict["blocked"]+verdict["missing"])
+        expected=set(verdict["warnings"])-set(report["warnings"])
+        encoded=r.get("encoded_warning_evidence",{})
+        # Individual evidence is still required for media/encoded warnings.
+        if not isinstance(encoded,dict) or set(encoded)!=expected or any(not isinstance(v,str) or len(v.split())<8 for v in encoded.values()):
+            issues.append("Resolve encoded/media warnings with individual observations")
     return issues
 
 def correction(previous,current,attempt):
