@@ -46,6 +46,18 @@ def archive_member(names, project, rel):
     if len(matches)!=1:raise ValueError("Missing or ambiguous archive source: "+exact)
     return matches[0]
 
+def archive_gaps(archive):
+    """List missing/ambiguous source members without silently dropping history."""
+    gaps=[]
+    with zipfile.ZipFile(archive) as z:
+        names=z.namelist()
+        if len({n.casefold() for n in names})!=len(names):raise ValueError("Duplicate archive names")
+        for n in sorted(x for x in names if x.endswith("/growth_v2/packaging.json")):
+            for rel in sorted({i for v in json.loads(z.read(n)) for i in v["images"]}):
+                try:archive_member(names,PurePosixPath(n).parent.parent,rel)
+                except ValueError as e:gaps.append({"manifest":n,"source":rel,"issue":str(e)})
+    return gaps
+
 def collect(roots,archives,current,previous=None):
     current=Path(current).resolve();rows=[];scope=[]
     if previous:
@@ -96,6 +108,9 @@ if __name__=="__main__":
     import argparse
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project",type=Path,required=True);p.add_argument("--root",type=Path,action="append",default=[]);p.add_argument("--archive",type=Path,action="append",default=[]);p.add_argument("--previous",type=Path);p.add_argument("--out",type=Path,required=True)
+    p.add_argument("--diagnose",action="store_true",help="Report archive gaps without making history inventory")
     a=p.parse_args()
+    if a.diagnose:
+        print(json.dumps({str(z):archive_gaps(z) for z in a.archive},indent=2));raise SystemExit(1 if any(archive_gaps(z) for z in a.archive) else 0)
     if a.out.exists():p.error("Choose a new output; never overwrite historical inventory")
     save(a.out,collect(a.root,a.archive,a.project,a.previous));print(a.out)

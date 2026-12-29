@@ -5,7 +5,7 @@ from visual_intent import tokens, quote
 
 STANDARD = "flat_v2_3_2"
 PURPOSES = {"setup", "mechanism", "comparison", "application", "transition", "payoff", "recap"}
-BEHAVIORS = {"settle", "route", "oscillate", "translate", "rotate", "scale", "reveal", "conceal", "act", "model"}
+BEHAVIORS = {"deform", "settle", "route", "oscillate", "translate", "rotate", "scale", "reveal", "conceal", "act", "model"}
 NUMBER_WORDS = set("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand million billion half quarter twice double triple fourth third percent".split())
 
 def quantity_tokens(text):

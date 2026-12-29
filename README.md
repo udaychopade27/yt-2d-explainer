@@ -14,4 +14,4 @@ Set model and audio asset locations in your environment (see .env.example); do n
 
 See [Growth V2 workflow and limitations](docs/GROWTH_V2.md) for the opt-in workflow.
 
-For new cinematic candidates, invoke the repository skill [yt-2d-explainer-v236](.agents/skills/yt-2d-explainer-v236/SKILL.md) and read [V2.3.6 narrative and QA workflow](docs/CINEMATIC_V2_3_6.md). Prior version entrypoints are unchanged; final rendering requires independent review.
+For new cinematic candidates, invoke the repository skill [yt-2d-explainer-v237](.agents/skills/yt-2d-explainer-v237/SKILL.md) and read [V2.3.7 action-first workflow](docs/CINEMATIC_V2_3_7.md). Prior version entrypoints are unchanged; final rendering requires independent review.
