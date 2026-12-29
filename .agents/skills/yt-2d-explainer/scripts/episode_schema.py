@@ -55,8 +55,8 @@ def validate(data):
     profile = data.get("render_profile", "legacy")
     if profile not in ("legacy", "cinematic_v2"): raise ValueError("Unknown render profile")
     standard=data.get("visual_standard")
-    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") or (standard and profile!="cinematic_v2"): raise ValueError("Unknown/incompatible visual standard")
-    if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"): required_text(data,"semantic_author")
+    if standard not in (None,"flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") or (standard and profile!="cinematic_v2"): raise ValueError("Unknown/incompatible visual standard")
+    if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"): required_text(data,"semantic_author")
     ids = set()
     for beat in beats:
         if not isinstance(beat, dict):
@@ -71,22 +71,25 @@ def validate(data):
             if beat.get("visual_type") != "CINEMATIC": raise ValueError("Cinematic profile requires cinematic beats")
             validate_scene(beat)
             if standard and (beat["scene"].get("style")!=standard or beat["scene"].get("aspect")!=aspect): raise ValueError("Flat scene must match episode aspect and style")
-            if not standard and beat["scene"].get("style") in ("flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"): raise ValueError("Set matching visual_standard")
+            if not standard and beat["scene"].get("style") in ("flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"): raise ValueError("Set matching visual_standard")
         elif beat.get("visual_type") not in ("ILLUSTRATION", "SVG_DIAGRAM"):
             raise ValueError("Unknown visual type")
         if profile == "legacy": required_text(beat, "image" if beat["visual_type"] == "ILLUSTRATION" else "svg_code")
         refs = beat.get("claim_ids")
         if not isinstance(refs, list) or any(not isinstance(x, str) or not x for x in refs):
             raise ValueError("claim_ids must be a list of IDs")
-    if standard in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if standard in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from creative_v234 import validate_episode
         validate_episode(data)
-    if standard in ("flat_v2_3_6","flat_v2_3_7"):
+    if standard in ("flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from creative_v236 import validate_episode as validate_narrative
         validate_narrative(data)
-    if standard=="flat_v2_3_7":
+    if standard in ("flat_v2_3_7","flat_v2_3_8"):
         from creative_v237 import validate_episode as validate_actions
         validate_actions(data)
+    if standard=="flat_v2_3_8":
+        from creative_v238 import validate_episode as validate_v238
+        validate_v238(data)
     return data
 
 def adapt_legacy(data, topic, fmt, seconds):

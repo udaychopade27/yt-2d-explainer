@@ -97,7 +97,7 @@ def audit_v231_art(variants,project,standard=None):
     from visual_contract import inspect_sample,sample_times
     from pathlib import Path
     issues=[]; past=set(); sources=set()
-    if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         history=Path(project)/"growth_v2/history.json"
         if history.exists():
             for row in load(history).get("videos",[]):past.update(row.get("thumbnail_source_sha256",[]))
@@ -107,9 +107,9 @@ def audit_v231_art(variants,project,standard=None):
                 image=asset_path(project,rel)
                 proof=load(asset_path(project,str(Path(rel).with_suffix(".proof.json"))))
                 b=proof["beat"]; scene=b["scene"]; g=proof["geometry"]
-                if proof["image_sha256"]!=sha(image) or scene["style"] not in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") or g["beat_sha256"]!=digest(b):
+                if proof["image_sha256"]!=sha(image) or scene["style"] not in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") or g["beat_sha256"]!=digest(b):
                     raise ValueError("Stale art proof")
-                if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+                if standard in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
                     if scene["style"]!=standard or proof.get("export_progress")!=.65:raise ValueError("V2.3.2 native art proof at export time required")
                     h=sha(image)
                     if h in past or h in sources:raise ValueError("Reused thumbnail source")
@@ -119,15 +119,15 @@ def audit_v231_art(variants,project,standard=None):
                 schedule={e["id"]:[0,1] for e in scene["graph"].get("events",[])}
                 if (g["width"],g["height"])!=size or [x["progress"] for x in g["samples"]]!=sample_times(scene,schedule):
                     raise ValueError("Incomplete art proof")
-                if standard in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+                if standard in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
                     sample=next(x for x in g["samples"] if x["progress"]==.65)
                     check_rendered_protection(scene,sample,size,variant["protected_boxes"][image_index])
                 if any(inspect_sample(scene,x["parts"],*size,x["progress"]) for x in g["samples"]):
                     raise ValueError("Invalid connected thumbnail geometry")
             except (ValueError,TypeError,KeyError,OSError) as e:
                 issues.append(f"{rel}: {e}")
-    if standard in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
-        if standard in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if standard in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
+        if standard in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
             from thumbnail_history_v235 import audit
         else:
             from thumbnail_history import audit

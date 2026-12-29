@@ -7,7 +7,7 @@ def reuse_issues(beats):
     seen={}; issues=[]
     for b in beats:
         s=b.get("scene",{})
-        if s.get("style") not in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):continue
+        if s.get("style") not in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):continue
         p=s["semantic_plan"]
         # Ignore layer IDs, placement and cosmetic camera motion.
         art=digest(sorted(l.get("svg",l.get("asset","")) for l in s["layers"] if l["role"]=="subject"))
@@ -42,7 +42,7 @@ def audit(episode,project,folder,report):
     if not isinstance(resolved,dict) or set(resolved)!=set(report["warnings"]) or any(not isinstance(x,str) or not x.strip() for x in resolved.values()):
         issues.append("Resolve every distinct warning individually")
     if r.get("thumbnail_concepts_distinct") is not True or r.get("quantities_reviewed") is not True or r.get("full_playback") is not True:issues.append("Review full playback, quantities and distinct thumbnail concepts")
-    if episode.get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if episode.get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from creative_v333 import duration_check
         from media_validation import audio_duration
         duration_check(episode,audio_duration(animatic))
@@ -53,13 +53,13 @@ def audit(episode,project,folder,report):
         actual={f"variant_{i}":sha(Path(project)/f"growth_v2/thumbnails/variant_{i}.png") for i in range(1,4)}
         if r.get("thumbnail_hashes")!=actual:issues.append("Review must bind current thumbnail bytes")
         if r.get("critical_defects")!=[]:issues.append("Unresolved critical creative defects")
-    if episode.get("visual_standard") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if episode.get("visual_standard") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from creative_v234 import review_issues
         issues.extend(review_issues(episode,r))
-    if episode.get("visual_standard") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if episode.get("visual_standard") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from creative_v235 import review_issues as review_story
         issues.extend(review_story(episode,r))
-    if episode.get("visual_standard") in ("flat_v2_3_6","flat_v2_3_7"):
+    if episode.get("visual_standard") in ("flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from media_qa import check_report
         try:
             qa=check_report(animatic,animatic.with_suffix(".qa.json"))
@@ -67,10 +67,13 @@ def audit(episode,project,folder,report):
             if not isinstance(resolutions,dict) or set(resolutions)!=set(qa["warnings"]) or any(not isinstance(v,str) or not v.strip() for v in resolutions.values()):
                 issues.append("Review every post-render media warning")
         except (OSError,ValueError,TypeError) as e:issues.append(str(e))
-    if episode.get("visual_standard")=="flat_v2_3_7":
+    if episode.get("visual_standard") in ("flat_v2_3_7","flat_v2_3_8"):
         from creative_v237 import review_issues,claim_issues
         issues.extend(review_issues(episode,r,report,folder))
         issues.extend(claim_issues(episode,load(Path(project)/"growth_v2/research.json")))
+    if episode.get("visual_standard")=="flat_v2_3_8":
+        from creative_audit_v238 import issues as review_v238
+        issues.extend(review_v238(episode,r,project,folder,report))
     return issues
 
 def correction(previous,current,attempt):
@@ -83,7 +86,7 @@ def correction(previous,current,attempt):
     for a,b in zip(previous["beats"],current["beats"]):
         if a["scene"]["semantic_plan_sha256"]!=b["scene"]["semantic_plan_sha256"]:raise ValueError("Correction must preserve independently locked semantic plan")
         if a["scene"].get("creative_plan_sha256")!=b["scene"].get("creative_plan_sha256"):raise ValueError("Correction must preserve creative brief")
-        for key in ("narrative_story_sha256","narrative_shot_sha256","action_intent_sha256"):
+        for key in ("narrative_story_sha256","narrative_shot_sha256","action_intent_sha256","direction_v238_sha256"):
             if a["scene"].get(key)!=b["scene"].get(key):raise ValueError("Correction must preserve narrative plan")
         if a["scene"].get("visual_story_sha256")!=b["scene"].get("visual_story_sha256"):raise ValueError("Correction must preserve visual story obligations")
     return {"attempt":attempt,"before":digest(previous),"after":digest(current),"affected":affected,"status":"requires_fresh_review"}

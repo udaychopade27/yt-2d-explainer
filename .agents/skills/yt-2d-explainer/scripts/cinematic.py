@@ -31,13 +31,13 @@ def keyframes(frames):
     if frames[0]["t"]!=0 or frames[-1]["t"]!=1:
         raise ValueError("Keyframes must span 0..1")
 
-def svg_subject(svg):
+def svg_subject(svg, *, supporting=False):
     validate_svg(svg)
     root=ET.fromstring(svg)
     # Deliberately conservative heuristic: rectangles, circles and text alone
     # aren't enough evidence of a physical subject. Human review is still needed.
     shapes=[e for e in root.iter() if e.tag.split("}")[-1] in ("path","polygon","polyline","ellipse")]
-    if root.tag != "{http://www.w3.org/2000/svg}svg" or not root.get("viewBox") or len(shapes)<2:
+    if root.tag != "{http://www.w3.org/2000/svg}svg" or not root.get("viewBox") or (not supporting and len(shapes)<2):
         raise ValueError("Object SVG requires viewBox and at least two object geometry elements")
 
 def validate_scene(beat, root=None):
@@ -47,7 +47,7 @@ def validate_scene(beat, root=None):
         required_text(scene,k)
     if scene.get("shot") not in SHOTS: raise ValueError("Unknown shot")
     if scene["transition"] not in ("cut","fade"): raise ValueError("Unsupported transition")
-    flat=scene.get("style") in ("flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7")
+    flat=scene.get("style") in ("flat_v2_1","flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8")
     if flat and scene.get("aspect") not in ("9:16","16:9"): raise ValueError("Flat scene requires native aspect")
     layers=scene.get("layers")
     if not isinstance(layers,list) or not 1<=len(layers)<=12: raise ValueError("Require 1..12 layers")
@@ -66,9 +66,9 @@ def validate_scene(beat, root=None):
         if x+w>100 or y+h>100: raise ValueError("Layer box outside stage")
         if role=="subject":
             subjects+=1
-            if w*h<(100 if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") else 500): raise ValueError("Subject too small for cinematic scene")
+            if w*h<(100 if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") else 500): raise ValueError("Subject too small for cinematic scene")
         if "pan_depth" in layer:
-            if scene.get("style") not in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") or role not in ("background","foreground"):raise ValueError("Depth pan reserved for decorative layers")
+            if scene.get("style") not in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") or role not in ("background","foreground"):raise ValueError("Depth pan reserved for decorative layers")
             number(layer["pan_depth"],0,1.5)
         pivot=layer.get("pivot",[50,50])
         if not isinstance(pivot,list) or len(pivot)!=2: raise ValueError("Invalid layer pivot")
@@ -101,13 +101,20 @@ def validate_scene(beat, root=None):
                     if sample.getchannel("A").getextrema()[1]==0 or max(ImageStat.Stat(sample.convert("RGB")).stddev)<3:
                         raise ValueError("Blank or low-detail asset")
         elif kind=="svg":
-            svg_subject(required_text(layer,"svg"))
+            svg=required_text(layer,"svg")
+            native=scene.get("style") in ("flat_v2_3_7","flat_v2_3_8") and layer.get("library_asset")=="prop/native_support"
+            if native:
+                from illustration_v237 import support
+                if svg!=support(box,scene["aspect"]):raise ValueError("Invalid native support geometry")
+            supporting=native or (scene.get("style")=="flat_v2_3_8" and role!="subject")
+            svg_subject(svg,supporting=supporting)
+            if native and role=="subject":subjects-=1
             if "rig" in layer:
                 node=ET.fromstring(layer["svg"])
                 parts=[e.get("data-part") for e in node.iter() if e.get("data-part")]
-                if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") and "character_identity" in layer:
+                if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and "character_identity" in layer:
                     from character_v234 import actor
-                    if layer["svg"]!=actor(layer["character_identity"],layer.get("expression","neutral"),revised=scene.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7")):raise ValueError("Changed character design or rig geometry")
+                    if layer["svg"]!=actor(layer["character_identity"],layer.get("expression","neutral"),revised=scene.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8")):raise ValueError("Changed character design or rig geometry")
                 elif sorted(parts)!=sorted(["leg-left","leg-right","arm-left","arm-right","head"]): raise ValueError("Rig requires exactly five named character parts")
             if flat and role=="background":
                 vb=ET.fromstring(layer["svg"]).get("viewBox","").split()
@@ -125,42 +132,45 @@ def validate_scene(beat, root=None):
             number(effect["size"],.3,8); number(effect["dx"],-100,100); number(effect["dy"],-100,100)
         else: raise ValueError("Unsupported layer kind")
         keyframes(layer.get("keyframes"))
-    if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") and not any(l["role"]=="subject" and l["box"][2]*l["box"][3]>=500 for l in layers): raise ValueError("Require one dominant subject")
+    if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and not any(l["role"]=="subject" and l.get("library_asset")!="prop/native_support" and l["box"][2]*l["box"][3]>=500 for l in layers): raise ValueError("Require one dominant subject")
     if not subjects: raise ValueError("Require visible physical subject")
     keyframes(scene.get("camera"))
     label=scene.get("label","")
     if not isinstance(label,str) or len(label.split())>5 or len(label)>48: raise ValueError("Keep optional label concise")
-    if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if scene.get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         if scene.get("caption_position","bottom") not in ("top","bottom"): raise ValueError("Invalid caption placement")
         from scene_graph import validate_graph
         validate_graph(beat, artwork=beat.get("id")=="art" and "text" not in beat)
     if scene.get("style") in ("flat_v2_3","flat_v2_3_1") and not (beat.get("id")=="art" and "text" not in beat):
         from visual_intent import validate_intent
         validate_intent(beat)
-    if scene.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if scene.get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from visual_contract import validate_contract
         validate_contract(beat, artwork=beat.get("id")=="art" and "text" not in beat)
-    if scene.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") and not (beat.get("id")=="art" and "text" not in beat):
+    if scene.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and not (beat.get("id")=="art" and "text" not in beat):
         from behavior_validation import validate_behavior
         validate_behavior(beat)
-        if scene["style"] in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+        if scene["style"] in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
             from creative_v333 import validate
             validate(beat)
-    if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+    if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
         from tether import validate_tethers
         validate_tethers(scene)
         if not (beat.get("id")=="art" and "text" not in beat):
             from creative_v234 import validate_scene as validate_editorial
             validate_editorial(beat)
-    if scene.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") and not (beat.get("id")=="art" and "text" not in beat):
+    if scene.get("style") in ("flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") and not (beat.get("id")=="art" and "text" not in beat):
         from creative_v235 import validate_scene as validate_story
         validate_story(beat)
-        if scene["style"] in ("flat_v2_3_6","flat_v2_3_7"):
+        if scene["style"] in ("flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
             from creative_v236 import validate_scene as validate_narrative
             validate_narrative(beat)
-        if scene["style"]=="flat_v2_3_7":
+        if scene["style"] in ("flat_v2_3_7","flat_v2_3_8"):
             from creative_v237 import validate_scene as validate_actions
             validate_actions(beat)
+        if scene["style"]=="flat_v2_3_8":
+            from creative_v238 import validate_scene as validate_v238
+            validate_v238(beat)
     return scene
 
 def asset_paths(beats):

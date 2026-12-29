@@ -87,7 +87,7 @@ def main():
     toks = [(w, i) for i, ln in enumerate(S['lines']) for w in ln['text'].split() if norm(w)]
     dur_audio = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(P / 'data/narration.wav')], capture_output=True, text=True, check=True).stdout)
     episode=P/"growth_v2/episode.json"
-    normalize=episode.exists() and json.loads(episode.read_text(encoding="utf-8")).get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7")
+    normalize=episode.exists() and json.loads(episode.read_text(encoding="utf-8")).get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8")
     statuses={}
     times = align([w for w, _ in toks], heard, 0.0, dur_audio,normalize_numbers=normalize,statuses=statuses)
     matched = {blk.a+k for blk in SequenceMatcher(None,[norm(w) for w,_ in toks],[norm(h[0]) for h in heard],autojunk=False).get_matching_blocks() for k in range(blk.size)}

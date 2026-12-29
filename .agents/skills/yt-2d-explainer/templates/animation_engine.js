@@ -33,7 +33,7 @@ function updateTethers() {
       const p=screenPoint(taggedPart(t[k].part),t[k].point);
       const v=new DOMPoint(...p).matrixTransform(inv);
       line.setAttribute("x"+i,v.x);line.setAttribute("y"+i,v.y);
-      if(["flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"].includes(scene.style)&&t.markers?.[k]){
+      if(["flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"].includes(scene.style)&&t.markers?.[k]){
         const marker=taggedPart(t.markers[k]), m=new DOMPoint(...p).matrixTransform(marker.getScreenCTM().inverse());
         marker.setAttribute("cx",m.x); marker.setAttribute("cy",m.y);
       }
@@ -45,7 +45,7 @@ window.setProgress=function(p,graph=null) {
   apply(camera,scene.camera,t);
   elements.forEach((el,i)=>{const layer=scene.layers[i];if(graph){applyValue(el,graph.values[layer.id]);}else{apply(el,layer.keyframes,t);}if(layer.rig)window.applyCharacterRig(el,layer.rig,graph?.values[layer.id]?.rig_progress??t);});
   if(graph)window.drawConnections(camera,graph.connectors,graph.progress);
-  if(["flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"].includes(scene.style)&&graph?.parts){
+  if(["flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"].includes(scene.style)&&graph?.parts){
     for(const tr of graph.parts){
       const i=scene.layers.findIndex(l=>tr.part.startsWith(l.id+":"));
       const part=tr.part.slice(scene.layers[i].id.length+1);
@@ -56,7 +56,23 @@ window.setProgress=function(p,graph=null) {
       if(tr.opacity!==null)n.style.opacity=String(tr.opacity);
     }
   }
-  if(["flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"].includes(scene.style))updateTethers();
+  if(scene.style==="flat_v2_3_8"){
+    // Restore artist-authored transform before evaluating attachment to make
+    // arbitrary frame seeking deterministic (including a released object).
+    for(const a of scene.direction_v238?.attachments||[]){
+      const n=taggedPart(a.child);
+      if(!n.hasAttribute("data-attachment-base"))n.setAttribute("data-attachment-base",n.getAttribute("transform")||"");
+      n.setAttribute("transform",n.getAttribute("data-attachment-base"));
+    }
+    for(const a of graph?.attachments||[]){
+      const n=taggedPart(a.child), parent=taggedPart(a.parent);
+      const inv=n.parentNode.getScreenCTM().inverse();
+      const target=new DOMPoint(...screenPoint(parent,a.parent_anchor)).matrixTransform(inv);
+      const current=new DOMPoint(...screenPoint(n,a.child_anchor)).matrixTransform(inv);
+      n.setAttribute("transform",`translate(${target.x-current.x} ${target.y-current.y}) `+n.getAttribute("data-attachment-base"));
+    }
+  }
+  if(["flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"].includes(scene.style))updateTethers();
   particles.forEach(({el,x,y,phase,config,size})=>{
     const progress=(phase+t)%1;
     const wrap=v=>((v%100)+100)%100;

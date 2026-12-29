@@ -37,8 +37,8 @@ def report(beats,project,aspect,folder=None):
     blocked=set(); elapsed=0; samples=0
     for index,(b,d,ws) in enumerate(zip(beats,ds,windows)):
         scene=b["scene"]
-        if scene.get("style") not in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):elapsed+=d;continue
-        if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7"):
+        if scene.get("style") not in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):elapsed+=d;continue
+        if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8"):
             from part_quality import check_beat
             if folder is None: folder=project/"renders"/("beats_"+aspect.replace(":","x"))
             geo=load(Path(folder)/f"geometry_{index:03d}.json")
@@ -65,4 +65,4 @@ def report(beats,project,aspect,folder=None):
                     blocked.add(f"{b['id']}: {lid} leaves critical subject safe area")
         elapsed+=d
     return {"blocked":sorted(blocked),"warnings":warnings,"caption_samples":samples,"event_windows":windows,
-            "note":("Time-aligned rendered critical-part bounds and caption masks (conservative rectangles)." if any(b["scene"].get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7") for b in beats) else "Sampled actual bright-caption masks and conservative projected layer boxes; not semantic or pixel-perfect collision detection.")}
+            "note":("Time-aligned rendered critical-part bounds and caption masks (conservative rectangles)." if any(b["scene"].get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8") for b in beats) else "Sampled actual bright-caption masks and conservative projected layer boxes; not semantic or pixel-perfect collision detection.")}

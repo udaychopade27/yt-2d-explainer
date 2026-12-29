@@ -1,0 +1,37 @@
+# Cinematic V2.3.8 — reusable semantic visual direction
+
+Opt in with render_profile cinematic_v2 and visual_standard flat_v2_3_8. Prior standards remain selectable; the new checks are not a migration. Entry point: .agents/skills/yt-2d-explainer-v238/SKILL.md. Preserve all existing content and release gates.
+
+## Single-source authoring
+
+Run from repository root:
+
+    python .agents/skills/yt-2d-explainer/scripts/authoring_v238.py SPEC.json --out NEW_DIRECTORY
+
+NEW_DIRECTORY must not exist. The compiler derives locked flat_assignments.json and episode.json from one source, rather than maintaining seven redundant contract trees. It does not author scene art, research, voice, packaging or approval records. A minimal synthetic regression-only example is examples/v238-regression-spec.json (not publishable, example.org is a test source). Read V2.3.7 and earlier guides for source episode, native scene and individual field semantics. Keep the source spec immutable during any independent benchmark.
+
+Top-level fields: episode (locked narration episode), semantic_author, direction (V234 episode direction), story (V236 narrative story), shots (map each beat ID to one row). Each row has scene (native layers, graph without events/behaviors), entities, clauses, quantities, claims, shot, grounding, attachments.
+
+- Entity: identity, part (layer:tag), art (V233 art object), representation (V235 depiction type), role (subject/context/reference), reference_reason (required only for reference), features (nonempty list of visible identifying geometry). Draw the named entity, not a generic unrelated symbol. References are not compared subjects.
+- Clause: id, phrase, entities, subject, reference, behavior, parameters, event (id/seconds/layers, null for static), family, cue (unique spoken trigger), timing, before, after, action, representation, representation_reason (required for nonliteral), context, relationships, constraints, critical, causal_review_reason. Static has null timing/parameters/event. All old typed action constraints remain. Each nonstatic clause uses distinct event ID. A measurable relation is a record kind/a/b/tolerance, where a and b are different entity keys; tolerance is .001–.05 of the shorter frame for distances, relative tolerance for rotations/travel. Available kinds: equal_rotation, unequal_rotation, equal_travel, unequal_travel, up, down, conceal, scrub, contact, separation, ground, containment. Critical clauses need verified timing. Equal/unequal checks compare accumulated sampled change, not only final positions. Physical context and source verification still require independent review.
+- Shot: purpose, kind, creative_kind, chapter, world, focal (part ID), depth, continuity, transition, state_in, state_out, continuity_break, composition, characters, grounded, question, gain, viewer_before, viewer_after, start, end, hold_reason, reuse, stage (hook/setup/progression/reveal/payoff/recap/transition), shot_parts. Stage and new information are explicit. Preserve meaning when reframing. Do not claim an unrelated transition creates information.
+- Attachments: list of child, parent (separate SVG layer:part IDs; child tagged group), child_anchor, parent_anchor (local SVG x/y), event, tolerance (.001–.03). Child must be semantic entity, not independently animated in its layer, no chaining. Attachment follows moving parent from event start through beat end, including arbitrary seek. Anchors must lie on visible bounds; author pickup staging to avoid a jump. Release/transfer within the same beat is not provided; use an appropriate connected scene or separate shot with preserved continuity. No claim of arbitrary gaze/IK or animation physics.
+- Claims, quantities and grounding retain old validation. Reuse existing packaging and thumbnail contracts, research and voice pipeline.
+
+## Art and technical validation
+
+Native supporting rectangles pass the support-aware SVG check and retain exact native support geometry; scripts, unsafe SVGs and simplistic dominant subjects remain rejected. New local profiles valve, parcel, panel_meter are examples of recognizable parts, not topic presets. Portrait/landscape environments residential_street, interior_hall and outdoor_path have deliberately subdued backgrounds. Add original artwork as warranted, never force a catalog proxy. Geometry evidence checks rendered directional, movement, relationship and focal visibility constraints; it cannot prove anatomical realism or factual accuracy. Use scenario-specific visual judgment.
+
+Chapter-aware recurrence diagnostics ignore camera and styling changes to spot repeating subject geometry, consecutive shots and multi-shot cycles. Warnings require review, not automatic rejection of legitimate continuity. Preserve all established QA rules for verified speech, intentional holds, captions, thumbnail history, preview, media decode, loudness, silence and freezes.
+
+## Independent review and benchmark
+
+Existing creative_review.json still requires all earlier evidence. V238 additionally requires v238_checks keyed CR-01 through CR-13 (exact criterion text from creative_v235.CRITERIA), each containing criterion, status, beat, progress (0–1), expected, observed, artifact, sha256, reviewer_type, severity. Observations must be original and identify the actual visible result. Use event_III_JJ_K.png or motion_III_K.png for shot-specific observations, actual DRAFT_animatic.mp4 plus its SHA for CR-11/12 human playback, and relevant actual rendered evidence for captions/cross-topic checks. N/A only for CR-03/04 when no character exists, with a reason. All applicable checks must PASS with severity none/low; high_defects must be empty. Scores retain older floors and V238 weighted scoring: alignment 25%, appeal 20%, meaningful animation 15%, storytelling 15%, continuity 10%, recognizability 5%, sync 5%, thumbnail 5%. Minimums 9 alignment/recognizability/sync, 8.5 other listed dimensions, weighted at least 8.5. No generated approvals. Cross-topic quality is also evaluated across the independent benchmark, not inferred from an episode score.
+
+Matched baseline command:
+
+    python .agents/skills/yt-2d-explainer/scripts/sequence_v238.py --control-episode CONTROL.json --candidate-episode CANDIDATE.json --control-audio CONTROL.wav --candidate-audio CANDIDATE.wav
+
+It rejects altered aspect/script/audio. For unavailable controls omit the control arguments: the output explicitly marks baseline unavailable. Behavior distribution is a diagnostic, NOT a goal or an aesthetic score.
+
+After GitHub CI, independently run on Windows from a clean detached feature commit: preflight (browser launch and independently trusted model hashes), RUN_RENDER_SMOKE=1 entire suite, then original frozen E1 differential, E2 wallet, E3 shipping and three newly selected holdouts (mechanism, character story, long-form technology/science). Lock scripts and WAV for matched comparisons. Fresh agent invokes the skill alone; no bespoke scene fixes in tracked files, no prompt dependence. Audit every actual rendered clause and hook/middle/payoff, full video and audio playback, muted understanding, native aspect and mobile thumbnails. Record 13 checks, defect severity, comparative score, artifacts and cost, with honest NOT TESTED when applicable. Require no unresolved high defects, no unverified critical timing, no unexplained media issues, no material creative regression. A passing unit suite does not imply publication readiness. Keep prior files, main and publishing untouched.

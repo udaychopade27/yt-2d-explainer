@@ -1,0 +1,293 @@
+{
+  "episode": {
+    "schema_version": 2,
+    "topic": "Particle motion",
+    "format": "short",
+    "target_seconds": 50,
+    "aspect": "9:16",
+    "beats": [
+      {
+        "id": "b001",
+        "text": "Particles settle in the vessel.",
+        "visual_type": "CINEMATIC",
+        "claim_ids": [
+          "c"
+        ]
+      }
+    ]
+  },
+  "semantic_author": "fixture author",
+  "direction": {
+    "objective": "Show settling relative to the vessel",
+    "audience": "Curious learners",
+    "tone": "Calm",
+    "style": "Editorial cutaway",
+    "palette": [
+      "#123456",
+      "#234567",
+      "#ABCDEF",
+      "#FEDCBA"
+    ],
+    "mode": "mechanism",
+    "hook": "What moves?",
+    "payoff": "Visible sediment",
+    "characters": {}
+  },
+  "story": {
+    "central_question": "Why does the particle sink?",
+    "opening_poster": "Particle suspended inside vessel",
+    "visual_thesis": "Show vertical position changes",
+    "signature_beat": "b001",
+    "payoff": "Particle rests at bottom",
+    "chapters": [
+      {
+        "id": "settling",
+        "beats": [
+          "b001"
+        ],
+        "question": "Why does particle move",
+        "payoff": "Particle reaches vessel bottom"
+      }
+    ]
+  },
+  "shots": {
+    "b001": {
+      "scene": {
+        "subject": "Mechanism",
+        "environment": "Neutral workshop",
+        "action": "Connected cause and effect",
+        "visual_intent": "Show the effect",
+        "continuity": "Same device",
+        "shot": "mechanism",
+        "transition": "cut",
+        "camera": [
+          {
+            "t": 0
+          },
+          {
+            "t": 1
+          }
+        ],
+        "layers": [
+          {
+            "kind": "svg",
+            "id": "bg",
+            "role": "background",
+            "box": [
+              0,
+              0,
+              100,
+              100
+            ],
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 90 160\"><defs><linearGradient id=\"light\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#b8e8e8\" stop-opacity=\".18\"/><stop offset=\"1\" stop-color=\"#0a1e30\" stop-opacity=\".20\"/></linearGradient></defs><rect width=\"90\" height=\"160\" fill=\"#29465a\"/><path d=\"M0 120.0 H90 V160 H0Z\" fill=\"#203747\"/><path d=\"M10.799999999999999 25.6 H39.6 V72.0 H10.799999999999999Z\" fill=\"#466f82\" stroke=\"#35556a\" stroke-width=\"2\"/><path d=\"M9.0 104.0 H81.0 V113.6 H9.0Z\" fill=\"#a86b49\"/><rect x=\"14.4\" y=\"113.6\" width=\"4\" height=\"30.4\" fill=\"#35556a\"/><rect x=\"72.0\" y=\"113.6\" width=\"4\" height=\"30.4\" fill=\"#35556a\"/><path d=\"M0 0 H90 V160 H0Z\" fill=\"url(#light)\"/></svg>",
+            "keyframes": [
+              {
+                "t": 0
+              },
+              {
+                "t": 1
+              }
+            ],
+            "library_asset": "environment/workshop",
+            "library_sha256": "ae3c664b1790b7c94ce230283cb855cefe3af691c2f6cba112c5452ec53d7c98"
+          },
+          {
+            "id": "assembly",
+            "kind": "svg",
+            "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><g data-visual-part=\"container\"><path d=\"M5 5H95V95H5Z\" fill=\"#35596b\"/></g><g data-visual-part=\"particle\"><ellipse cx=\"50\" cy=\"25\" rx=\"8\" ry=\"8\" fill=\"#ffbc63\"/></g></svg>",
+            "role": "subject",
+            "box": [
+              20,
+              15,
+              60,
+              55
+            ],
+            "keyframes": [
+              {
+                "t": 0
+              },
+              {
+                "t": 1
+              }
+            ]
+          }
+        ],
+        "graph": {
+          "entities": {
+            "assembly": "Container and contents"
+          }
+        },
+        "style": "flat_v2_3_7",
+        "aspect": "9:16",
+        "visual_contract": {
+          "assemblies": [
+            {
+              "profile": "custom",
+              "parts": {
+                "reference": "assembly:container",
+                "actor": "assembly:particle"
+              },
+              "description": "Original schematic test"
+            }
+          ],
+          "checks": [],
+          "coverage": [
+            {
+              "claim_id": "c",
+              "phrase": "Particles settle in the vessel.",
+              "evidence": "Visible geometry fixture",
+              "simplification": "Illustrative fixture"
+            }
+          ],
+          "direction": {
+            "focal": "Author reviewed fixture",
+            "viewpoint": "Author reviewed fixture",
+            "staging": "Author reviewed fixture",
+            "motion": "Author reviewed fixture",
+            "continuity": "Author reviewed fixture"
+          }
+        },
+        "quantity_evidence": [],
+        "causal_checks": [
+          {
+            "kind": "containment",
+            "clause": "c",
+            "a": "assembly:particle",
+            "b": "assembly:container",
+            "tolerance": 0.02
+          }
+        ]
+      },
+      "entities": {
+        "particle": {
+          "identity": "Sediment particles",
+          "part": "assembly:particle",
+          "art": {
+            "form": "symbol",
+            "recognition_cue": "particle",
+            "review_reason": "Simplified scientific diagram"
+          },
+          "representation": "symbol",
+          "role": "subject",
+          "reference_reason": "",
+          "features": [
+            "Visible outline and interior"
+          ]
+        },
+        "vessel": {
+          "identity": "Vessel container",
+          "part": "assembly:container",
+          "art": {
+            "form": "symbol",
+            "recognition_cue": "vessel",
+            "review_reason": "Simplified scientific diagram"
+          },
+          "representation": "symbol",
+          "role": "reference",
+          "reference_reason": "Vessel base establishes stationary vertical reference",
+          "features": [
+            "Visible outline and interior"
+          ]
+        }
+      },
+      "clauses": [
+        {
+          "id": "c",
+          "phrase": "Particles settle in the vessel.",
+          "entities": [
+            "particle",
+            "vessel"
+          ],
+          "subject": "particle",
+          "reference": "vessel",
+          "behavior": "settle",
+          "parameters": {
+            "dx": 0,
+            "dy": 48,
+            "min_fraction": 0.05
+          },
+          "event": {
+            "id": "e",
+            "seconds": 0.4,
+            "layers": [
+              "assembly"
+            ]
+          },
+          "family": "transport",
+          "timing": {
+            "mode": "spoken",
+            "tail": 0.25,
+            "reason": "Show descent across spoken verb"
+          },
+          "before": "Particle near vessel top",
+          "after": "Particle descends toward base",
+          "representation": "diagram",
+          "context": "",
+          "relationships": [],
+          "cue": "settle",
+          "action": "Bright dot moves downward inside the outlined vessel",
+          "representation_reason": "Simplified dot identifies one particle within vessel",
+          "constraints": [
+            {
+              "kind": "down",
+              "a": "particle",
+              "b": "vessel",
+              "tolerance": 0.01
+            }
+          ],
+          "critical": true,
+          "causal_review_reason": ""
+        }
+      ],
+      "quantities": [],
+      "claims": {
+        "c": {
+          "source_url": "https://example.org/fixture",
+          "locator": "Fixture only",
+          "support": "Sediment descends in example",
+          "limitations": "Synthetic regression data only"
+        }
+      },
+      "shot": {
+        "kind": "payoff",
+        "chapter": "settling",
+        "world": "vessel",
+        "focal": "assembly:container",
+        "depth": "diagram",
+        "state_in": {
+          "particle": "above"
+        },
+        "state_out": {
+          "particle": "below"
+        },
+        "continuity_break": "",
+        "characters": {},
+        "grounded": [],
+        "purpose": "mechanism",
+        "creative_kind": "demonstration",
+        "continuity": "Same vessel",
+        "transition": "Show final state",
+        "composition": {
+          "framing": "large vessel fills view",
+          "contrast": "bright particle against vessel",
+          "depth": "flat cutaway isolates interior",
+          "recognition": "wall and open top"
+        },
+        "question": "What settles?",
+        "gain": "density causes vertical separation",
+        "viewer_before": "Particle suspended near vessel top",
+        "viewer_after": "Particle descends toward solid base",
+        "start": "small particle above vessel base",
+        "end": "particle rests on vessel floor",
+        "hold_reason": "",
+        "reuse": "",
+        "stage": "payoff",
+        "shot_parts": [
+          "assembly:container"
+        ]
+      },
+      "grounding": {},
+      "attachments": []
+    }
+  }
+}
