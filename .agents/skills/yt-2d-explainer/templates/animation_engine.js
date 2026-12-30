@@ -74,6 +74,7 @@ function groundActors(graph) {
 function routeByNodes(graph) {
   for(const r of graph?.routes||[]){
     const n=taggedPart(r.part);
+    n.ownerSVGElement.style.overflow="visible";
     const base=n.getAttribute("data-base-transform")||"";
     n.setAttribute("transform",base);
     const z=r.u*(r.nodes.length-1), i=Math.min(r.nodes.length-2,Math.floor(z)), f=z-i;

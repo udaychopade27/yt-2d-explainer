@@ -98,11 +98,14 @@ class V24(unittest.TestCase):
     def test_rendered_route_nodes_in_both_aspects(self):
         from playwright.sync_api import sync_playwright
         from render_2d import TEMPLATE_HTML
+        from PIL import Image
+        import io
         def layer(id, box):
             return {"id":id,"box":box,"kind":"svg","role":"subject","keyframes":[{"t":0},{"t":1}],
-                    "svg":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g data-visual-part="subject"><circle cx="50" cy="50" r="30" fill="#ffcc00"/></g></svg>'}
+                    "svg":f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g data-visual-part="subject"><circle cx="50" cy="50" r="30" fill="{("#ffcc00" if id=="packet" else "#44aaff")}"/></g></svg>'}
         ids=("packet","one","two","three")
-        scene={"style":"flat_v2_3_9","camera":[{"t":0},{"t":1}],"layers":[layer(id,box) for id,box in zip(ids,([5,5,10,10],[15,20,10,10],[50,35,10,10],[75,55,10,10]))]}
+        layers=[layer(id,box) for id,box in zip(ids,([5,5,10,10],[15,20,10,10],[50,35,10,10],[75,55,10,10]))]
+        scene={"style":"flat_v2_3_9","camera":[{"t":0},{"t":1}],"layers":layers[1:]+layers[:1]}
         z={id:{"x":0,"y":0,"scale":1,"rotation":0,"opacity":1} for id in ids}
         graph={"values":z,"progress":0,"parts":[{"part":"packet:subject","transform":"translate(0 0)","opacity":None}],"connectors":[],"routes":[{"part":"packet:subject","nodes":[id+":subject" for id in ids[1:]],"u":0}]}
         with sync_playwright() as p:
@@ -115,5 +118,8 @@ class V24(unittest.TestCase):
                     page.evaluate("g=>window.setProgress(g.routes[0].u,g)",graph)
                     gap=page.evaluate("i=>{let a=boxCenter(taggedPart('packet:subject')),b=boxCenter(taggedPart(['','one:subject','two:subject','three:subject'][i]));return Math.hypot(a.x-b.x,a.y-b.y)}",index)
                     self.assertLess(gap,.5)
+                    xy=page.evaluate("()=>{const a=boxCenter(taggedPart('packet:subject'));return [Math.round(a.x),Math.round(a.y)]}")
+                    im=Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+                    self.assertEqual(im.getpixel(tuple(xy)),(255,204,0))
                 page.close()
             browser.close()
