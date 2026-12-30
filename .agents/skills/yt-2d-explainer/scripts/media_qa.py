@@ -40,7 +40,28 @@ def planned(beat_list, durations, windows):
         at+=dur
     return result
 
-def inspect(path,aspect,fps,expected_duration,scale=1,words=None,motion=None):
+def dark_content(path,interval):
+    """Conservative local decoded-frame check. Test every frame in the flagged
+    interval (not caption band); visible contrast is evidence of nonblankness,
+    not creative quality. Ambiguous cases retain the original blocker."""
+    import io
+    from PIL import Image
+    start,end=interval
+    if end<=start:return False
+    proc=subprocess.run(["ffmpeg","-nostdin","-v","error","-ss",str(start),"-i",str(path),"-t",str(end-start),
+                         "-an","-vf","scale=160:160:flags=area","-pix_fmt","rgb24","-f","rawvideo","-threads","1","-"],
+                         capture_output=True,check=True,timeout=90)
+    frame=160*160*3; raw=proc.stdout
+    if not raw or len(raw)%frame:return False
+    for i in range(0,len(raw),frame):
+        im=Image.frombytes("RGB",(160,160),raw[i:i+frame]).crop((0,20,160,130)).convert("L")
+        hist=im.histogram()
+        # Exclude mere compression noise and a few isolated dots.
+        if sum(hist[55:])<im.width*im.height*.004 or im.getextrema()[1]-im.getextrema()[0]<35:
+            return False
+    return True
+
+def inspect(path,aspect,fps,expected_duration,scale=1,words=None,motion=None,*,directed_dark=False):
     path=Path(path); issues=[]; warnings=[]
     r={"version":VERSION,"video_sha256":sha(path),"issues":issues,"warnings":warnings,"decode_ok":False}
     try:
@@ -58,7 +79,14 @@ def inspect(path,aspect,fps,expected_duration,scale=1,words=None,motion=None):
         if not r["decode_ok"]:issues.append("Full media decode failed")
         log=proc.stderr
         for k in ("black","freeze","silence"):r[k]=intervals(log,k,max(vd,ad))
-        if r["black"]:issues.append("Black frame sequence")
+        if r["black"]:
+            r["dark_content_review"]=[]
+            for interval in r["black"]:
+                if directed_dark and dark_content(path,interval):
+                    r["dark_content_review"].append(interval)
+                    warnings.append("Dark scene with visible contrast; independently review content "+str(interval))
+                else:
+                    issues.append("Black frame sequence")
         for interval in r["freeze"]:
             if motion is None or any(overlap(interval,w)>=.75 for w in motion):
                 issues.append("Unexpected freeze "+str(interval))
@@ -116,7 +144,15 @@ def check_report(path, report):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("video",type=Path);p.add_argument("--aspect",choices=["9:16","16:9"],required=True);p.add_argument("--fps",type=int,required=True);p.add_argument("--duration",type=float,required=True);p.add_argument("--draft",action="store_true");p.add_argument("--out",type=Path,required=True);p.add_argument("--sheet",type=Path)
-    a=p.parse_args();r=inspect(a.video,a.aspect,a.fps,a.duration,.5 if a.draft else 1);save(a.out,r);print(json.dumps(r,indent=2))
+    p.add_argument("video",type=Path);p.add_argument("--aspect",choices=["9:16","16:9"],required=True);p.add_argument("--fps",type=int);p.add_argument("--profile",choices=["opening","animatic","production"]);p.add_argument("--duration",type=float,required=True);p.add_argument("--draft",action="store_true");p.add_argument("--out",type=Path,required=True);p.add_argument("--sheet",type=Path)
+    a=p.parse_args()
+    if a.profile:
+        fps,scale=(30,1) if a.profile=="production" else (12,.5)
+        if a.fps is not None and a.fps!=fps:p.error("FPS contradicts declared profile")
+        if a.draft and scale==1:p.error("Draft contradicts production profile")
+    else:
+        if a.fps is None:p.error("Supply --fps or --profile")
+        fps,scale=a.fps,.5 if a.draft else 1
+    r=inspect(a.video,a.aspect,fps,a.duration,scale, directed_dark=a.profile is not None);save(a.out,r);print(json.dumps(r,indent=2))
     if a.sheet and r["decode_ok"]:contact_sheet(a.video,a.sheet,r["video_seconds"])
     raise SystemExit(bool(r["issues"]))

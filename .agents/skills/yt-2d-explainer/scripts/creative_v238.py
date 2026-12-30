@@ -131,7 +131,7 @@ def rendered_issues(b,data,schedule):
                         A,B=p["neutral"],q["neutral"]
                         if A[0]<B[0]-tol*short or A[1]<B[1]-tol*short or A[2]>B[2]+tol*short or A[3]>B[3]+tol*short:raise ValueError("Rendered containment lost")
             except (KeyError,ValueError,IndexError,TypeError) as exc:issues.append(cid+": "+str(exc))
-    for a in doc["attachments"]:
+    for a in ([] if "execution_v241" in s else doc["attachments"]):
         start,_=schedule[a["event"]]
         seq=[x for x in data["samples"] if start-1e-8<=x["progress"]<=1]
         if len(seq)<2:issues.append("Missing attachment samples");continue

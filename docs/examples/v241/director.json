@@ -1,0 +1,123 @@
+{
+  "version": "2.4",
+  "script_sha256": "eb308282ecfa260cc27c65b0dae0c74c687f783dc4e845af66a33cc50fc33f09",
+  "audience": "Curious students learning basic particle motion",
+  "question": "What happens when the particle settles?",
+  "visual_thesis": "A transparent vessel exposes the particle trajectory",
+  "candidates": [
+    {
+      "id": "0",
+      "mode": "literal",
+      "premise": "Show one particle falling inside a transparent vessel",
+      "hook": "Suspend a bright particle above the base",
+      "payoff": "Show the resting particle against the base",
+      "visual_motif": "Bright particle and solid base",
+      "style": {
+        "palette": [
+          "#101820",
+          "#FEE715",
+          "#F4F4F4",
+          "#44AABB"
+        ],
+        "background": "Dark plain field isolates the object",
+        "depth": "Vessel behind particle and subtle base shadow",
+        "contrast": "Bright particle contrasts against muted vessel",
+        "recognition": "Transparent walls reveal the solid base"
+      },
+      "risk": "Avoid exaggerated or misleading spatial relationships",
+      "score": {
+        "clarity": 9,
+        "originality": 9,
+        "appeal": 9,
+        "feasibility": 9,
+        "continuity": 9
+      },
+      "rationale": "The visible geometry supports the narrated particle motion"
+    },
+    {
+      "id": "1",
+      "mode": "analogy",
+      "premise": "Show a bead descending inside a narrow glass tube",
+      "hook": "Hold bead above a clearly visible floor",
+      "payoff": "Show the resting particle against the base",
+      "visual_motif": "Bright particle and solid base",
+      "style": {
+        "palette": [
+          "#101820",
+          "#FEE715",
+          "#F4F4F4",
+          "#44AABB"
+        ],
+        "background": "Dark plain field isolates the object",
+        "depth": "Vessel behind particle and subtle base shadow",
+        "contrast": "Bright particle contrasts against muted vessel",
+        "recognition": "Transparent walls reveal the solid base"
+      },
+      "risk": "Avoid exaggerated or misleading spatial relationships",
+      "score": {
+        "clarity": 9,
+        "originality": 8,
+        "appeal": 9,
+        "feasibility": 9,
+        "continuity": 9
+      },
+      "rationale": "The visible geometry supports the narrated particle motion"
+    },
+    {
+      "id": "2",
+      "mode": "comparison",
+      "premise": "Compare a supported particle with an unsupported particle",
+      "hook": "Display two contrasting particle positions",
+      "payoff": "Show the resting particle against the base",
+      "visual_motif": "Bright particle and solid base",
+      "style": {
+        "palette": [
+          "#101820",
+          "#FEE715",
+          "#F4F4F4",
+          "#44AABB"
+        ],
+        "background": "Dark plain field isolates the object",
+        "depth": "Vessel behind particle and subtle base shadow",
+        "contrast": "Bright particle contrasts against muted vessel",
+        "recognition": "Transparent walls reveal the solid base"
+      },
+      "risk": "Avoid exaggerated or misleading spatial relationships",
+      "score": {
+        "clarity": 9,
+        "originality": 7,
+        "appeal": 9,
+        "feasibility": 9,
+        "continuity": 9
+      },
+      "rationale": "The visible geometry supports the narrated particle motion"
+    }
+  ],
+  "selected": "0",
+  "selection_reason": "Literal motion is clearest for the narrated process",
+  "shots": {
+    "b001": {
+      "start": "Particle suspended near the top of the vessel",
+      "change": "Particle moves toward the stationary vessel base",
+      "end": "Particle now sits visibly closer to the vessel floor",
+      "focal": "assembly:container",
+      "viewpoint": "close",
+      "camera_reason": "Keep the whole vessel and particle in clear view",
+      "viewer_before": "Particle suspended near vessel top",
+      "viewer_after": "Particle descends toward solid base",
+      "transition": "Show final state",
+      "continuity": "Keep vessel base fixed while particle descends",
+      "acting": "No character appears in the particle demonstration",
+      "detail": "Keep the particle outline recognizable through movement",
+      "hold_reason": "",
+      "feature_parts": {
+        "particle": [
+          "assembly:particle"
+        ],
+        "vessel": [
+          "assembly:container"
+        ]
+      }
+    }
+  }
+}

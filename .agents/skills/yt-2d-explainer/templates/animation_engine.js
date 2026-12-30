@@ -50,6 +50,35 @@ function movePartTo(node, target) {
   const a=boxCenter(node).matrixTransform(inv), b=target.matrixTransform(inv);
   node.setAttribute("transform",`translate(${b.x-a.x} ${b.y-a.y}) `+(node.getAttribute("transform")||""));
 }
+// Actor artwork has a separate final shoe path in each shin group. Its
+// transformed centerline plus stroke radius gives a true planted sole point.
+function solePoint(shin) {
+  const shoe=shin?.querySelector("path:last-child");
+  if(!shoe || !shoe.getTotalLength)return null;
+  const len=shoe.getTotalLength(), m=shoe.getScreenCTM();
+  const p=shoe.getPointAtLength(len/2), a=shoe.getPointAtLength(0), b=shoe.getPointAtLength(len);
+  const radius=parseFloat(getComputedStyle(shoe).strokeWidth)/2;
+  const points=[a,b,p].map(x=>new DOMPoint(x.x,x.y).matrixTransform(m));
+  const center=points.reduce((a,b)=>a.y>b.y?a:b);
+  return [center.x,center.y+radius*Math.hypot(m.b,m.d)];
+}
+function groundExecution(graph) {
+  const original=camera.style.transform;
+  try{
+    camera.style.transform="none";
+    for(const a of scene.execution_v241.grounding||[]){
+      if(graph.progress<a.from||graph.progress>a.until)continue;
+      const i=scene.layers.findIndex(l=>l.id===a.actor);
+      const floor=taggedPart(a.support).getBoundingClientRect();
+      const feet=["left","right"].map(side=>solePoint(taggedPart(a.actor+":"+side+"_shin"))).filter(Boolean);
+      if(!feet.length)continue;
+      const dy=floor.top-Math.max(...feet.map(p=>p[1]));
+      // Never conceal authoring errors with a large teleport.
+      if(Math.abs(dy)<=Math.min(innerWidth,innerHeight)*.08)
+         applyValue(elements[i],{...graph.values[a.actor],y:graph.values[a.actor].y+100*dy/innerHeight});
+    }
+  }finally{camera.style.transform=original;}
+}
 function groundActors(graph) {
   if(!graph)return;
   const seen=new Set();
@@ -100,10 +129,10 @@ window.setProgress=function(p,graph=null) {
     }
   }
   if(["flat_v2_3_8","flat_v2_3_9"].includes(scene.style)){
-    if(scene.style==="flat_v2_3_9"){groundActors(graph);routeByNodes(graph);}
+    if(scene.style==="flat_v2_3_9"){if(scene.execution_v241&&graph)groundExecution(graph);else groundActors(graph);routeByNodes(graph);}
     // Restore artist-authored transform before evaluating attachment to make
     // arbitrary frame seeking deterministic (including a released object).
-    for(const a of scene.direction_v238?.attachments||[]){
+    for(const a of scene.execution_v241?.attachments||scene.direction_v238?.attachments||[]){
       const n=taggedPart(a.child);
       if(scene.style==="flat_v2_3_9") n.ownerSVGElement.style.overflow="visible";
       if(!n.hasAttribute("data-attachment-base"))n.setAttribute("data-attachment-base",n.getAttribute("transform")||"");

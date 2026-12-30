@@ -1,0 +1,22 @@
+{
+  "script_sha256": "eb308282ecfa260cc27c65b0dae0c74c687f783dc4e845af66a33cc50fc33f09",
+  "beats": {
+    "b001": {
+      "narration_sha256": "a29a6cac6156cae10188f7a5d24df3c18505f771557d2da46d4bf7ef8ea30a8d",
+      "obligations": [
+        {
+          "id": "independent",
+          "phrase": "Particles settle in the vessel.",
+          "kind": "action",
+          "entities": [
+            "particle",
+            "vessel"
+          ],
+          "evidence": "Particle moves downward inside the visible vessel",
+          "clause": "c"
+        }
+      ],
+      "unsplit_reason": ""
+    }
+  }
+}

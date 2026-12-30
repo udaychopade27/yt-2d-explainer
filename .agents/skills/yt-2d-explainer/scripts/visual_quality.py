@@ -67,6 +67,9 @@ def geometry_evidence(beats, folder, windows):
         if scene.get("style")=="flat_v2_3_9":
             from creative_v239 import rendered_issues as v239_issues
             blocked.extend(f"{b['id']}: {issue}" for issue in v239_issues(b,data,windows[i]))
+        if "execution_v241" in scene:
+            from execution_v241 import rendered_issues as execution_issues
+            blocked.extend(f"{b['id']}: {issue}" for issue in execution_issues(b,data,windows[i]))
         result[name]=sha(path)
     return result,sorted(set(blocked))
 

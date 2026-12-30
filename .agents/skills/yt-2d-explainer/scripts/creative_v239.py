@@ -86,7 +86,7 @@ def rendered_issues(beat,data,schedule):
     def report(label,ref,seq):
         if not seq or any(not painted(x["parts"].get(ref,{})) for x in seq):
             issues.append(label+": "+ref+" missing visible paint")
-    for a in s["direction_v238"]["attachments"]:
+    for a in ([] if "execution_v241" in s else s["direction_v238"]["attachments"]):
         start=schedule[a["event"]][0]
         report("Attachment",a["child"],[x for x in samples if x["progress"]>=start-1e-8])
     tracks={t["clause"]:t for t in s["behaviors"]}

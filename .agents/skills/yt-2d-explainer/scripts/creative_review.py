@@ -85,6 +85,9 @@ def audit(episode,project,folder,report):
         # Individual evidence is still required for media/encoded warnings.
         if not isinstance(encoded,dict) or set(encoded)!=expected or any(not isinstance(v,str) or len(v.split())<8 for v in encoded.values()):
             issues.append("Resolve encoded/media warnings with individual observations")
+    if "director_v241" in episode:
+        from review_v241 import production_review_issues
+        issues.extend(production_review_issues(episode,project))
     return issues
 
 def correction(previous,current,attempt):

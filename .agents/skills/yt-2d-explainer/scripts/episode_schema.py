@@ -93,6 +93,11 @@ def validate(data):
     if "director_v24" in data:
         from director_v24 import verify_compiled
         verify_compiled(data)
+    if "director_v241" in data:
+        from execution_v241 import verify_compiled as verify_execution
+        verify_execution(data)
+    elif any("execution_v241" in b.get("scene",{}) for b in beats):
+        raise ValueError("Missing V2.4.1 execution marker")
     return data
 
 def adapt_legacy(data, topic, fmt, seconds):

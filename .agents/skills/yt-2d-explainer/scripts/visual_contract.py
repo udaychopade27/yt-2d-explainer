@@ -157,6 +157,10 @@ BROWSER_SAMPLE = """() => {
           });
           out[key].neutral=[b.left,b.top,b.right,b.bottom];
           out[key].matrix=m?[m.a,m.b,m.c,m.d,m.e,m.f]:[];
+          if(scene.execution_v241 && /_(shin)$/.test(key)){
+            const sole=solePoint(node);
+            if(sole)out[key].sole=sole;
+          }
           out[key].painted=painted;
           if(["flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"].includes(scene.style) && painted){
             // Hit test actual topmost painted geometry, not bounding boxes alone.
@@ -211,6 +215,12 @@ def sample_times(scene, schedule, elapsed=None, duration=None):
     if scene.get("style") in ("flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and elapsed is not None:
         from part_quality import caption_progresses
         ts.update(caption_progresses(elapsed,duration))
+    if "execution_v241" in scene:
+        from execution_v241 import attach_intervals
+        for a,lo,hi in attach_intervals(scene,schedule):
+            ts.update((lo,(lo+hi)/2,hi,max(0,lo-1e-6),max(0,hi-1e-6)))
+        for a in scene["execution_v241"]["grounding"]:
+            ts.update((a["from"],a["until"]))
     return sorted(ts)
 
 def inspect_sample(scene, sample, width,height,t):
@@ -244,7 +254,12 @@ def inspect_sample(scene, sample, width,height,t):
                 feet=[sample.get(actor+":"+side+"_shin") for side in ("left","right")]
                 feet=[f["neutral"] for f in feet if f and f["visible"]]
                 floor=sample[check["b"]]["neutral"]
-                if feet:
+                current=[r for r in scene.get("execution_v241",{}).get("grounding",[]) if r["actor"]==actor and r["support"]==check["b"]]
+                if current:
+                    soles=[f.get("sole") for side in ("left","right") if (f:=sample.get(actor+":"+side+"_shin")) and f.get("visible")]
+                    soles=[p for p in soles if p is not None]
+                    passed=(bool(soles) and any(abs(y-floor[1])<=tol*short and floor[0]<=x<=floor[2] for x,y in soles) and max(y for x,y in soles)<=floor[1]+tol*short)
+                elif feet:
                     # A walking actor needs one planted foot, never both feet fixed.
                     passed=(any(abs(f[3]-floor[1])/short<=tol and min(f[2],floor[2])>max(f[0],floor[0]) for f in feet)
                             and max(f[3] for f in feet)<=floor[1]+tol*short)

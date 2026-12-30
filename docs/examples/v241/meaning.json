@@ -1,0 +1,24 @@
+{
+  "version": "2.4.1",
+  "script_sha256": "eb308282ecfa260cc27c65b0dae0c74c687f783dc4e845af66a33cc50fc33f09",
+  "reviewer": "independent-analysis",
+  "beats": {
+    "b001": [
+      {
+        "id": "move",
+        "obligation": "independent",
+        "kind": "movement",
+        "entities": [
+          "particle",
+          "vessel"
+        ],
+        "performer": "particle",
+        "target": "vessel",
+        "phrase": "Particles settle in the vessel.",
+        "outcome": "Particle descends relative to stationary container",
+        "critical": true,
+        "representation": "diagram"
+      }
+    ]
+  }
+}

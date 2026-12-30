@@ -763,6 +763,11 @@ def main() -> None:
         args.aspect = args.aspect or "16:9"
     beats = validate_beats(beats_data, project_dir, require_assets=not args.sync_script)
 
+    if "director_v241" in beats_data and args.animatic:
+        from review_v241 import require_board
+        require_board(beats_data,project_dir)
+        if args.opening_preview:
+            raise SystemExit("Use director_v241.py excerpt for provenance-locked short reviews")
     v333=beats_data.get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9")
     if args.smoke_clip and (not v333 or not (args.animatic or args.sync_script or args.preview_only) or args.opening_preview): raise SystemExit("--smoke-clip is only for V2.3.3 test drafts")
     if v333 and not args.smoke_clip and not args.opening_preview:
@@ -837,7 +842,7 @@ def main() -> None:
             if v236:
                 from media_qa import inspect,planned,contact_sheet
                 windows,_=connected_schedules(beats[:selected],project_dir,durations[:selected])
-                qa=inspect(pending,args.aspect,12,sum(durations[:selected]),.5,words,planned(beats[:selected],durations[:selected],windows))
+                qa=inspect(pending,args.aspect,12,sum(durations[:selected]),.5,words,planned(beats[:selected],durations[:selected],windows),directed_dark="director_v241" in beats_data)
                 if beats_data.get("visual_standard")=="flat_v2_3_9" and name=="DRAFT_animatic.mp4":
                     from episode_schema import digest
                     from release_manifest import sha
@@ -922,7 +927,7 @@ def main() -> None:
         if v236:
             from media_qa import inspect,planned
             windows,_=connected_schedules(beats,project_dir,durations)
-            qa=inspect(pending,args.aspect,args.fps,total_duration,1,load(words_path),planned(beats,durations,windows))
+            qa=inspect(pending,args.aspect,args.fps,total_duration,1,load(words_path),planned(beats,durations,windows),directed_dark="director_v241" in beats_data)
             if qa["issues"]:
                 save(out_mp4.with_suffix(".failed.qa.json"),qa)
                 raise SystemExit("Final media QA failed: "+str(qa["issues"]))

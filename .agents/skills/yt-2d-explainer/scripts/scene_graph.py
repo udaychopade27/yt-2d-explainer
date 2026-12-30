@@ -240,6 +240,12 @@ def evaluate(scene,t,schedule):
         v["origin"]=pivot_css(l,size)
         values[lid]=v;return v
     for lid in layers:visit(lid)
+    if "execution_v241" in scene:
+        for travel in scene["execution_v241"]["travel"]:
+            a,b=schedule[travel["event"]]; u=max(0,min(1,(t-a)/(b-a)))
+            path=travel["waypoints"]; step=u*(len(path)-1); i=min(len(path)-2,int(step)); f=step-i
+            values[travel["actor"]].update(x=path[i][0]+f*(path[i+1][0]-path[i][0]),
+                                           y=path[i][1]+f*(path[i+1][1]-path[i][1]),rig_progress=u)
     for m in g.get("models",[]):
         if m["kind"]!="orbit": continue
         lid=m["body"]; body=layers[lid];v=values[lid]
@@ -266,6 +272,9 @@ def evaluate(scene,t,schedule):
         result["parts"]=track_values(scene,t,schedule)
     if scene.get("style") in ("flat_v2_3_8","flat_v2_3_9"):
         result["attachments"]=[a for a in scene.get("direction_v238",{}).get("attachments",[]) if schedule[a["event"]][0]<=t]
+    if "execution_v241" in scene:
+        from execution_v241 import active_attachments
+        result["attachments"]=active_attachments(scene,t,schedule)
     if scene.get("style")=="flat_v2_3_9":
         result["routes"]=[]
         for track in scene.get("behaviors",[]):

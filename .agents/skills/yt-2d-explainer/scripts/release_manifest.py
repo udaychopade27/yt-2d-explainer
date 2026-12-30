@@ -70,6 +70,11 @@ def input_manifest(project, episode):
         renderer_hashes.update({n:sha(scripts/n) for n in ("authoring_v238.py","creative_v238.py","illustration_v238.py","sequence_v238.py","creative_audit_v238.py")})
     if episode.get("visual_standard")=="flat_v2_3_9":
         renderer_hashes.update({n:sha(scripts/n) for n in ("authoring_v239.py","creative_v239.py","illustration_v239.py","creative_audit_v239.py","validation_v239.py","encoded_evidence_v239.py")})
+    if "director_v241" in episode:
+        paths.update({"growth_v2/storyboard_review_v241.json","growth_v2/render_review_v241.json","growth_v2/director_board/board_manifest.json"})
+        for row in load(base/"growth_v2/director_board/board_manifest.json")["sheets"]:
+            paths.add("growth_v2/director_board/"+row["file"])
+        renderer_hashes.update({n:sha(scripts/n) for n in ("execution_v241.py","director_v241.py","review_v241.py","illustration_v241.py","review_excerpt_v241.py")})
     return {"episode_sha256":digest(episode),"files":{p:sha(asset_path(base,p)) for p in sorted(paths)},
             "renderer":renderer_hashes,"template":sha(scripts.parent/"templates/scene.html")}
 

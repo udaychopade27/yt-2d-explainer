@@ -1,0 +1,52 @@
+{
+  "version": "2.4.1",
+  "meaning_sha256": "d51778ab4e0875ef5434b617848f715a1d337cfaad6a59815205edcf08cbe394",
+  "author": "visual-author",
+  "beats": {
+    "b001": {
+      "viewpoint": "close",
+      "camera": [
+        {
+          "t": 0,
+          "scale": 1.05
+        },
+        {
+          "t": 1,
+          "scale": 1.1
+        }
+      ],
+      "transition": "cut",
+      "mappings": {
+        "move": {
+          "parts": {
+            "particle": [
+              "assembly:particle"
+            ],
+            "vessel": [
+              "assembly:container"
+            ]
+          },
+          "event": "e",
+          "evidence": "Visible particle moves downward relative to stationary vessel",
+          "tolerance": 0.02,
+          "direction": "down",
+          "minimum": 0.05
+        }
+      },
+      "attachments": [],
+      "grounding": [],
+      "travel": [],
+      "style": {
+        "palette": [
+          "#101820",
+          "#FEE715",
+          "#F4F4F4",
+          "#44AABB"
+        ],
+        "contrast": "Bright particle against muted vessel",
+        "depth": "Vessel and particle occupy distinguishable planes",
+        "context": "Transparent vessel demonstrates downward motion"
+      }
+    }
+  }
+}

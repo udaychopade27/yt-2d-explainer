@@ -98,6 +98,8 @@ def preview_key(beats, root, aspect, template):
     if any(b.get("scene",{}).get("style")=="flat_v2_3_9" for b in beats):
         for name in ("creative_v239.py","illustration_v239.py","creative_audit_v239.py","validation_v239.py","authoring_v239.py"):
             hashes[name]=hashlib.sha256((Path(__file__).resolve().parent/name).read_bytes()).hexdigest()
+    if any("execution_v241" in b.get("scene",{}) for b in beats):
+        hashes["execution_v241.py"]=hashlib.sha256((Path(__file__).resolve().parent/"execution_v241.py").read_bytes()).hexdigest()
     hashes["template"]=hashlib.sha256(Path(template).read_bytes()).hexdigest()
     for rel in ("data/lines.json", "data/narration.wav", "data/words.json"):
         file = Path(root) / rel

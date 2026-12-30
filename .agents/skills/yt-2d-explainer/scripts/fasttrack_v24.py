@@ -73,6 +73,12 @@ def reusable(data, path, key, names):
 def stamp(data,path,key,names):
     save(path,{"key":key,"outputs":{n:sha(data/n) for n in names}})
 def prepare_audio(project, trusted, whisper_model):
+    episode=Path(project)/"growth_v2/episode.json"
+    if episode.is_file():
+        ep=load(episode)
+        if "director_v241" in ep:
+            from review_v241 import require_board
+            require_board(ep,project)
     project=Path(project);data=project/"data";data.mkdir(exist_ok=True)
     here=Path(__file__).parent
     v,w=audio_inputs(project,trusted,whisper_model);names=("narration.wav","lines.json")
