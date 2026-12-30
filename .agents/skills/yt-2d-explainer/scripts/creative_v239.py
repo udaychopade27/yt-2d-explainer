@@ -46,7 +46,9 @@ def verify_analysis(text, analysis, clauses):
             raise ValueError("Clause differs from independently locked obligation")
 
 def validate_scene(beat):
-    s=beat["scene"]; d=s.get("direction_v239")
+    s=beat["scene"]
+    if s.get("style")!=STANDARD:raise ValueError("Expected V2.3.9 scene visual standard")
+    d=s.get("direction_v239")
     if not isinstance(d,dict) or set(d)!={"analysis","storyboard"} or digest(d)!=s.get("direction_v239_sha256"):
         raise ValueError("Missing/stale V2.3.9 direction")
     verify_analysis(beat["text"],d["analysis"],s["semantic_plan"]["clauses"])
@@ -65,9 +67,15 @@ def validate_scene(beat):
     if set(st["feature_parts"])!=set(s["entity_parts"]):raise ValueError("Every entity needs visible art feature evidence")
     layers={l["id"]:l for l in s["layers"]}
     for a in s["direction_v238"]["attachments"]:
+        if any(t["reference"].split(":")[0]==a["child"].split(":")[0] for t in s["behaviors"] if t["kind"]!="model"):
+            raise ValueError("Attached object cannot be a stationary action reference; use a world anchor")
         layer,part=a["parent"].split(":",1)
         if "character_identity" in layers[layer] and part not in {"left_hand","right_hand"}:
             raise ValueError("Character attachment requires an actual hand anchor")
+        if "character_identity" in layers[layer]:
+            hand=available[a["parent"]]
+            if hand.tag.split("}")[-1]!="ellipse" or a["parent_anchor"]!=[float(hand.attrib["cx"]),float(hand.attrib["cy"])]:
+                raise ValueError("Hand anchor differs from rendered hand geometry")
 
 
 def painted(p):

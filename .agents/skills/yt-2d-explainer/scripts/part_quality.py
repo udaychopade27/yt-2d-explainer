@@ -16,6 +16,16 @@ def protected(scene):
     return set(scene.get("entity_parts",{}).values()) | {
         p for a in scene["visual_contract"]["assemblies"] for p in a["parts"].values()}
 
+def extended_support(scene, part):
+    """Only a non-semantic background used as the ground plane may extend off-screen."""
+    if scene.get("style") != "flat_v2_3_9" or part in scene.get("entity_parts",{}).values():
+        return False
+    layer=next((l for l in scene["layers"] if l["id"]==part.split(":")[0]),{})
+    checks=scene["visual_contract"]["checks"]
+    return (layer.get("role")=="background" and
+            any(c["kind"]=="ground" and c["b"]==part for c in checks) and
+            all(c["kind"]=="ground" and c["b"]==part for c in checks if part in (c["a"],c["b"])))
+
 def issues_for_sample(scene, parts, width, height, mask=None):
     from connected_quality import overlaps
     issues=[]
@@ -28,6 +38,7 @@ def issues_for_sample(scene, parts, width, height, mask=None):
         box=value["box"]
         if len(box)!=4 or any(not math.isfinite(v) for v in box):
             issues.append(part+" invalid rendered bounds"); continue
+        if extended_support(scene,part):continue
         x0,y0,x1,y1=box
         if x0<-.5 or y0<-.5 or x1>width+.5 or y1>height+.5:
             issues.append(part+" leaves rendered viewport")
@@ -58,3 +69,17 @@ def check_beat(beat, geometry, elapsed, duration, masks, windows):
             count+=1
             issues.update(issues_for_sample(s,by_progress[progress],width,height,mask))
     return sorted(issues),count
+
+def focal_geometry(scene, sample, ref):
+    """Measure the actor's actual visible silhouette for non-detail framing.
+    Acting joint remains the semantic evidence; do not enlarge genuine detail shots.
+    """
+    pieces=sample["parts"]; item=pieces.get(ref)
+    if scene.get("style")!="flat_v2_3_9" or scene["editorial_shot"]["kind"] in {"detail","cutaway"}:
+        return item
+    layer=ref.split(":")[0]
+    if not any(l["id"]==layer and "character_identity" in l for l in scene["layers"]):return item
+    visible=[p for k,p in pieces.items() if k.startswith(layer+":") and p.get("visible") and p.get("paint_hits",0)>0]
+    if not visible:return item
+    boxes=[p["box"] for p in visible]
+    return {"box":[min(b[0] for b in boxes),min(b[1] for b in boxes),max(b[2] for b in boxes),max(b[3] for b in boxes)],"visible":True,"painted":True,"paint_hits":sum(p["paint_hits"] for p in visible)}

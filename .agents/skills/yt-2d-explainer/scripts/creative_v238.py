@@ -144,7 +144,8 @@ def rendered_issues(b,data,schedule):
             if not c["visible"] or not p["visible"] or not all(in_bounds(part,xy) for part,xy in zip((c,p),anchors)) or math.dist(*anchors)>margin:
                 issues.append(a["child"]+": rendered attachment lost");break
     focal=s["editorial_shot"]["focal"]
-    visible=[x["parts"].get(focal,{}) for x in data["samples"]]
+    from part_quality import focal_geometry
+    visible=[focal_geometry(s,x,focal) or {} for x in data["samples"]]
     if not any(p.get("visible") and p.get("paint_hits",0)>0 and max(p["box"][2]-p["box"][0],p["box"][3]-p["box"][1])>=short*.12 for p in visible):
         issues.append("Focal subject lacks legible dominant rendered evidence")
     return issues

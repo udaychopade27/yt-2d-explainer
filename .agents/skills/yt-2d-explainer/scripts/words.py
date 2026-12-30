@@ -65,17 +65,27 @@ def inline_fallback(P, S):
     print(f'data/words.json: {len(words)} words (spread inside the voice line times)')
 
 
+def retry_line(script_words, heard, start, end, previous):
+    """Accept a second transcription only if it verifies more exact words.
+    Returned statuses come from the actual recognizer, not guessed timing.
+    """
+    statuses={}
+    times=align(script_words,heard,start,end,normalize_numbers=True,statuses=statuses)
+    verified=lambda x:sum(v in ("matched","normalized") for v in x)
+    if verified(statuses.values())<=verified(previous):return None
+    return times,statuses
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('project'); ap.add_argument('--audio'); ap.add_argument('--model', default='small.en'); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument('project'); ap.add_argument('--audio'); ap.add_argument('--model', default='small.en'); ap.add_argument('--retry-lines',action='store_true'); ap.add_argument('--offline',action='store_true'); a = ap.parse_args()
     P = Path(a.project); S = json.loads((P / 'script.json').read_text(encoding='utf-8'))
     if not S.get('lines') or any(not any(norm(w) for w in ln['text'].split()) for ln in S['lines']):
         raise SystemExit('Every script line must contain spoken words')
     (P / 'data').mkdir(exist_ok=True)
     try:
         from faster_whisper import WhisperModel
-        model = WhisperModel(a.model, device='cpu', compute_type='int8')
+        model = WhisperModel(a.model, device='cpu', compute_type='int8', local_files_only=a.offline)
     except Exception as e:
-        if a.audio or not (P / 'data/lines.json').exists():
+        if a.offline or a.audio or not (P / 'data/lines.json').exists():
             raise SystemExit(f'Whisper is needed for your own recording and could not load: {e}')
         print(f'Whisper unavailable ({type(e).__name__}); spreading words inside the exact line times instead')
         return inline_fallback(P, S)
@@ -90,6 +100,27 @@ def main():
     normalize=episode.exists() and json.loads(episode.read_text(encoding="utf-8")).get("visual_standard") in ("flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9")
     statuses={}
     times = align([w for w, _ in toks], heard, 0.0, dur_audio,normalize_numbers=normalize,statuses=statuses)
+    if a.retry_lines and normalize and not a.audio and (P/'data/lines.json').exists():
+        import numpy as np
+        from scipy.io import wavfile
+        rate,wav=wavfile.read(P/'data/narration.wav')
+        if wav.ndim!=1:raise ValueError("Expected mono line retry audio")
+        # Whisper numpy input is 16 kHz; resample the exact existing audio.
+        from scipy.signal import resample_poly
+        for i,ln in enumerate(json.loads((P/'data/lines.json').read_text())['lines']):
+            ids=[j for j,(_,line) in enumerate(toks) if line==i]
+            if not ids or all(statuses.get(j) in ("matched","normalized") for j in ids):continue
+            lo,hi=ln['start'],ln['end']
+            clip=wav[round(lo*rate):round(hi*rate)].astype(np.float32)
+            if np.issubdtype(wav.dtype,np.integer):clip/=float(np.iinfo(wav.dtype).max)
+            clip=resample_poly(clip,16000,rate).astype(np.float32)
+            segs,_=model.transcribe(clip,word_timestamps=True,vad_filter=False,condition_on_previous_text=False)
+            observed=[(w.word.strip(),w.start+lo,w.end+lo) for seg in segs for w in seg.words]
+            fixed=retry_line([toks[j][0] for j in ids],observed,lo,hi,[statuses.get(j,'estimated') for j in ids])
+            if fixed:
+                new,verified=fixed
+                for k,j in enumerate(ids):
+                    times[j]=new[k];statuses[j]=verified.get(k,'estimated')
     matched = {blk.a+k for blk in SequenceMatcher(None,[norm(w) for w,_ in toks],[norm(h[0]) for h in heard],autojunk=False).get_matching_blocks() for k in range(blk.size)}
     words = [{'w': w, 'line': i, 's': round(s, 3), 'e': round(e, 3), 'alignment': statuses.get(j,'estimated') if normalize else 'matched' if j in matched else 'estimated'} for j,((w, i), (s, e)) in enumerate(zip(toks, times))]
     if a.audio or not (P / 'data/lines.json').exists():

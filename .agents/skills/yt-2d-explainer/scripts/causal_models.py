@@ -23,6 +23,17 @@ def validate_checks(scene):
                 number(c["area_ratio"],.01,100)
                 if not math.isclose(abs(c["ratio"])*c["area_ratio"],1,rel_tol=.001):raise ValueError("Ideal incompressible displacement contradicts area ratio")
             followers.add(c["b"])
+        elif c.get("kind")=="coupled_rotation":
+            if scene.get("style")!="flat_v2_3_9":raise ValueError("Coupled rotation requires stabilized V2.3.9")
+            if c["a"] not in tracks or tracks[c["a"]]["kind"]!="rotate" or tracks[c["a"]]["clause"]!=c["clause"]:raise ValueError("Coupled rotation needs a rotating driver")
+            if c["b"] in tracks or c["b"] in followers:raise ValueError("Rotation follower must be independent and untracked")
+            a,b=known[c["a"]],known[c["b"]]
+            if b.tag.split("}")[-1]!="g" or a in list(b.iter()) or b in list(a.iter()):raise ValueError("Rotation follower needs independent group")
+            if not isinstance(c.get("pivot"),list) or len(c["pivot"])!=2:raise ValueError("Follower pivot must use its own SVG coordinates")
+            for v in c["pivot"]:number(v,-500,500)
+            number(c.get("ratio"),-8,8)
+            if not c["ratio"] or abs(c["ratio"]*tracks[c["a"]]["parameters"]["degrees"])>360:raise ValueError("Unsupported follower angular sweep")
+            followers.add(c["b"])
         elif c.get("kind") not in ("contact","containment","fixed_orientation"):
             raise ValueError("Unknown causal check")
     if followers & {x["reference"] for x in scene["behaviors"]}:raise ValueError("Moving follower cannot be stationary reference")
@@ -30,9 +41,12 @@ def validate_checks(scene):
 def dependent_tracks(scene,t,schedule):
     tracks={x["subject"]:x for x in scene.get("behaviors",[])};out=[]
     for c in scene.get("causal_checks",[]):
-        if c["kind"]!="coupled":continue
+        if c["kind"] not in ("coupled","coupled_rotation"):continue
         tr=tracks[c["a"]];a,b=schedule[tr["event"]];u=max(0,min(1,(t-a)/(b-a)));p=tr["parameters"];r=c["ratio"]
-        out.append({"part":c["b"],"transform":f"translate({p['dx']*u*r} {p['dy']*u*r})","opacity":None})
+        if c["kind"]=="coupled_rotation":
+            x,y=c["pivot"];transform=f"rotate({p['degrees']*u*r} {x} {y})"
+        else:transform=f"translate({p['dx']*u*r} {p['dy']*u*r})"
+        out.append({"part":c["b"],"transform":transform,"opacity":None})
     return out
 
 def evidence(scene,samples,schedule,w,h):
@@ -42,11 +56,18 @@ def evidence(scene,samples,schedule,w,h):
         try:
             k=c["kind"];tol=c["tolerance"]*short
             seq=samples
-            if k=="coupled":
+            if k in ("coupled","coupled_rotation"):
                 start,end=schedule[tracks[c["a"]]["event"]]
                 seq=[x for x in seq if start-1e-8<=x["progress"]<=end+1e-8]
             if len(seq)<2:raise ValueError("Missing causal samples")
             a0,b0=(seq[0]["parts"][c[x]] for x in ("a","b"))
+            if k=="coupled_rotation":
+                def sweep(ref):
+                    angles=[math.atan2(v["matrix"][1],v["matrix"][0]) for v in (z["parts"][ref] for z in seq)]
+                    return sum(math.remainder(y-x,math.tau) for x,y in zip(angles,angles[1:]))
+                expected=math.radians(tracks[c["a"]]["parameters"]["degrees"])*c["ratio"]
+                if abs(sweep(c["b"])-expected)>math.radians(3) or abs(sweep(c["b"])-sweep(c["a"])*c["ratio"])>math.radians(3):
+                    raise ValueError("Rendered follower rotation contradicts ratio")
             for sample in seq:
                 a,b=(sample["parts"][c[x]] for x in ("a","b"))
                 if not a["visible"] or not b["visible"]:raise ValueError("Invisible causal entity")

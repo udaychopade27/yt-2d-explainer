@@ -20,6 +20,17 @@ def compile_spec(spec, analysis):
         boards[b["id"]]=row.pop("storyboard")
         verify_analysis(b["text"],analysis["beats"][b["id"]],row["clauses"])
     def extra(b,r,s):
+        from visual_contract import parts
+        actual=parts(s)
+        layers={l["id"]:l for l in s["layers"]}
+        for a in s["direction_v238"]["attachments"]:
+            layer,part=a["parent"].split(":",1)
+            if "character_identity" in layers[layer] and part in ("left_hand","right_hand"):
+                hand=actual[a["parent"]]
+                if hand.tag.split("}")[-1]!="ellipse":
+                    raise ValueError("Hand anchor must bind the actual hand ellipse")
+                a["parent_anchor"]=[float(hand.attrib["cx"]),float(hand.attrib["cy"])]
+        s["direction_v238_sha256"]=digest(s["direction_v238"])
         doc={"analysis":copy.deepcopy(analysis["beats"][b["id"]]),"storyboard":boards[b["id"]]}
         if "direction_v239" in s or "direction_v239_sha256" in s:raise ValueError("Do not supply compiled V2.3.9 contracts")
         s["direction_v239"]=doc;s["direction_v239_sha256"]=digest(doc)

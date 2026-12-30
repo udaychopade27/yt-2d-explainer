@@ -40,6 +40,48 @@ function updateTethers() {
     }
   }
 }
+
+function boxCenter(node) {
+  const b=node.getBoundingClientRect();
+  return new DOMPoint((b.left+b.right)/2,(b.top+b.bottom)/2);
+}
+function movePartTo(node, target) {
+  const inv=node.parentNode.getScreenCTM().inverse();
+  const a=boxCenter(node).matrixTransform(inv), b=target.matrixTransform(inv);
+  node.setAttribute("transform",`translate(${b.x-a.x} ${b.y-a.y}) `+(node.getAttribute("transform")||""));
+}
+function groundActors(graph) {
+  if(!graph)return;
+  const seen=new Set();
+  for(const c of scene.visual_contract?.checks||[]){
+    if(c.kind!=="ground"||c.when!=="all")continue;
+    const id=c.a.split(":")[0], i=scene.layers.findIndex(l=>l.id===id);
+    if(i<0||seen.has(id)||!scene.layers[i].character_identity)continue;
+    const support=taggedPart(c.b), feet=["left_shin","right_shin"].map(k=>taggedPart(id+":"+k));
+    if(!support||feet.some(f=>!f))continue;
+    seen.add(id);
+    // CSS translations are viewport units before the camera transform.
+    const original=camera.style.transform;
+    try{
+      camera.style.transform="none";
+      const dy=support.getBoundingClientRect().top-Math.max(...feet.map(f=>f.getBoundingClientRect().bottom));
+      // Refuse large teleports; the validator will flag genuinely bad staging.
+      if(Math.abs(dy)<=Math.min(innerWidth,innerHeight)*.20)
+        applyValue(elements[i],{...graph.values[id],y:graph.values[id].y+100*dy/innerHeight});
+    }finally{camera.style.transform=original;}
+  }
+}
+function routeByNodes(graph) {
+  for(const r of graph?.routes||[]){
+    const n=taggedPart(r.part);
+    const base=n.getAttribute("data-base-transform")||"";
+    n.setAttribute("transform",base);
+    const z=r.u*(r.nodes.length-1), i=Math.min(r.nodes.length-2,Math.floor(z)), f=z-i;
+    const a=boxCenter(taggedPart(r.nodes[i])), b=boxCenter(taggedPart(r.nodes[i+1]));
+    movePartTo(n,new DOMPoint(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f));
+  }
+}
+
 window.setProgress=function(p,graph=null) {
   const t=Math.max(0,Math.min(1,Number(p)||0));
   apply(camera,scene.camera,t);
@@ -57,6 +99,7 @@ window.setProgress=function(p,graph=null) {
     }
   }
   if(["flat_v2_3_8","flat_v2_3_9"].includes(scene.style)){
+    if(scene.style==="flat_v2_3_9"){groundActors(graph);routeByNodes(graph);}
     // Restore artist-authored transform before evaluating attachment to make
     // arbitrary frame seeking deterministic (including a released object).
     for(const a of scene.direction_v238?.attachments||[]){

@@ -7,6 +7,9 @@ description: Produce deterministic, illustrated and animated-SVG 2D explainer vi
 
 Lean 3-stage pipeline for `@SurvivalLogic` faceless 2D explainer videos with **zero text-only slides** and **zero script-to-visual drift**.
 
+## V2.4 creative director (opt-in)
+For new directed drafts, use the [V2.4 skill](../yt-2d-explainer-v24/SKILL.md) and [V2.4 guide](../../../docs/CINEMATIC_V2_4.md). The existing V2.3.9 renderer and older projects remain supported.
+
 ## New cinematic projects (V2.3.9)
 Use the portable [V2.3.9 entry point](../yt-2d-explainer-v239/SKILL.md) and [implementation guide](../../../docs/CINEMATIC_V2_3_9.md) for new opt-in flat_v2_3_9 projects, not the legacy examples below. The skill—not session history—defines the creative workflow. Preserve all earlier profiles and approval gates.
 

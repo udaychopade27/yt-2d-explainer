@@ -11,6 +11,23 @@ def aggregate(report,qa,missing=(),review_issues=()):
     return {"status":"FAIL" if blocked else "BLOCKED" if missing else "REVIEW_REQUIRED" if review_issues or warnings else "TECHNICAL_PASS_REVIEW_PENDING",
             "blocked":blocked,"warnings":warnings,"missing":missing,"review_issues":list(review_issues),"creative_approved":False}
 
+def root_cause_summary(result):
+    from collections import Counter
+    import re
+    patterns={"attachment":r"attachment|visible paint", "ground":r"ground|support",
+              "caption":r"caption", "focal":r"focal|dominant|legible",
+              "route":r"route node", "rotation":r"angular|rotation", "contact":r"contact",
+              "timing":r"timing|interpolated", "repetition":r"similar|repet|reuse|identical",
+              "reference":r"Reference moved", "media":r"freeze|silence|decode"}
+    grouped={}
+    for severity in ("blocked","warnings","missing"):
+        groups={}
+        for message in result.get(severity,[]):
+            family=next((k for k,p in patterns.items() if re.search(p,message,re.I)),"other")
+            groups.setdefault(family,[]).append(message)
+        grouped[severity]={k:{"count":len(v),"observations":v} for k,v in sorted(groups.items())}
+    return grouped
+
 def freeze_attribution(qa,beats,windows,timings):
     """Report the affected spoken event, not just an unexplained timestamp."""
     from media_qa import overlap
@@ -72,6 +89,7 @@ def assess(project,episode):
             missing.append("Encoded subject evidence: "+str(exc))
     result=aggregate(report,qa,missing)
     result["encoded_subject_samples"]=region
+    result["root_causes"]=root_cause_summary(result)
     result["episode_sha256"]=digest(episode);result["evidence_sha256"]=hashes
     if "motion_manifest" in hashes:
         timings=[load(folder/f"geometry_{i:03d}.json")["timing"] for i in range(len(episode["beats"]))]

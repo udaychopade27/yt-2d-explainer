@@ -75,12 +75,13 @@ def rendered_issues(b,data):
     def relative(item):
         if not item or not item.get("visible") or not item.get("painted"):return 0
         x,y,X,Y=item["box"];return max(X-x,Y-y)/short
+    from part_quality import focal_geometry
     samples=data["samples"]; issues=[]
-    if not any(relative(x["parts"].get(focal))>=.18 for x in samples):
+    if not any(relative(focal_geometry(s,x,focal))>=.18 for x in samples):
         issues.append("Narrative focal never reaches 18% of short frame dimension")
     if b["id"]==s["narrative_story"]["chapters"][0]["beats"][0]:
         zero=[x for x in samples if x.get("progress")==0]
-        if zero and relative(zero[0]["parts"].get(focal))<.12:
+        if zero and relative(focal_geometry(s,zero[0],focal))<.12:
             issues.append("Opening frame lacks legible focal subject")
     for l in s["layers"]:
         if "character_identity" in l and s["editorial_shot"]["kind"] in {"reaction","detail"}:

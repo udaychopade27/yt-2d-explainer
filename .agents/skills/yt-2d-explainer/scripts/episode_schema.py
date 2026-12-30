@@ -90,6 +90,9 @@ def validate(data):
     if standard in ("flat_v2_3_8","flat_v2_3_9"):
         from creative_v238 import validate_episode as validate_v238
         validate_v238(data)
+    if "director_v24" in data:
+        from director_v24 import verify_compiled
+        verify_compiled(data)
     return data
 
 def adapt_legacy(data, topic, fmt, seconds):

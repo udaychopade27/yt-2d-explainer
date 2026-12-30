@@ -168,6 +168,16 @@ def connected_frame(beat, progress, schedule):
     return evaluate(beat["scene"],progress,schedule)
 
 
+def capture_screenshot(page, **options):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    for attempt in range(2):
+        try:
+            return page.screenshot(**options)
+        except PlaywrightTimeout:
+            if attempt:raise
+            # Same frame, no advancing timeline, no stale file accepted.
+            page.evaluate("document.fonts.ready")
+
 def render_preview_frames(
     beats: List[Dict[str, Any]],
     project_dir: Path,
@@ -215,16 +225,16 @@ def render_preview_frames(
             page.evaluate("document.fonts.ready")
             page.evaluate("Promise.all([...document.images].filter(i => i.getAttribute('src')).map(i => i.decode()))")
             frame_path = frame_paths[idx]
-            page.screenshot(path=str(frame_path))
+            capture_screenshot(page,path=str(frame_path))
             if beat.get("visual_type")=="CINEMATIC":
                 for j,progress in enumerate((.15,.5,.9)):
                     page.evaluate("([p,g]) => window.setProgress(p,g)",[progress,connected_frame(beat,progress,schedules[idx])])
-                    page.screenshot(path=str(out_dir/f"motion_{idx:03d}_{j}.png"))
+                    capture_screenshot(page,path=str(out_dir/f"motion_{idx:03d}_{j}.png"))
                 if beat.get("scene",{}).get("style") in ("flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
                     from visual_quality import event_samples
                     for name,progress in event_samples(beat,idx,schedules[idx]):
                         page.evaluate("([p,g]) => window.setProgress(p,g)",[progress,connected_frame(beat,progress,schedules[idx])])
-                        page.screenshot(path=str(out_dir/name))
+                        capture_screenshot(page,path=str(out_dir/name))
             if beat.get("scene",{}).get("style") in ("flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9"):
                 from visual_contract import BROWSER_SAMPLE, sample_times, inspect_sample
                 from episode_schema import save, digest
@@ -680,7 +690,7 @@ def render_animated_video(
                   for f in range(n_frames):
                     prog = max(0,min(1,((encoded+f)/fps-elapsed)/dur)) if beat.get("scene",{}).get("style") in ("flat_v2_2","flat_v2_3","flat_v2_3_1","flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") else f / max(1, n_frames - 1)
                     page.evaluate("([p,g]) => window.setProgress(p,g)", [prog,connected_frame(beat,prog,schedules[idx])])
-                    jpg_bytes = page.screenshot(type="jpeg", quality=92)
+                    jpg_bytes = capture_screenshot(page,type="jpeg",quality=92)
                     yield jpg_bytes
                 if cache is not None: capture(cache,ck,n_frames,frames(),proc.stdin)
                 else:

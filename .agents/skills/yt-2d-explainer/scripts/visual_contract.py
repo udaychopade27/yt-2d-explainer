@@ -225,7 +225,8 @@ def inspect_sample(scene, sample, width,height,t):
                 issues.append("Missing or invisible rendered part "+p)
             if scene.get("style") in ("flat_v2_3_2","flat_v2_3_3","flat_v2_3_4","flat_v2_3_5","flat_v2_3_6","flat_v2_3_7","flat_v2_3_8","flat_v2_3_9") and v and v["visible"]:
                 x0,y0,x1,y1=v["box"]
-                if x0<-.5 or y0<-.5 or x1>width+.5 or y1>height+.5: issues.append("Rendered part clipped: "+p)
+                from part_quality import extended_support
+                if not extended_support(scene,p) and (x0<-.5 or y0<-.5 or x1>width+.5 or y1>height+.5): issues.append("Rendered part clipped: "+p)
                 if not v.get("painted") or len(v.get("matrix",[]))!=6: issues.append("Part lacks painted geometry: "+p)
     for check in c["checks"]:
         if check["when"]=="end" and t<1:continue
@@ -237,7 +238,18 @@ def inspect_sample(scene, sample, width,height,t):
         k=check["kind"];v=check["value"];tol=check["tolerance"]
         if k=="contact": passed=gap<=tol
         elif k=="ground":
-            passed=abs(a[3]-b[1])/short<=tol and min(a[2],b[2])>max(a[0],b[0])
+            from part_quality import extended_support
+            if scene.get("style")=="flat_v2_3_9" and extended_support(scene,check["b"]):
+                actor=check["a"].split(":")[0]
+                feet=[sample.get(actor+":"+side+"_shin") for side in ("left","right")]
+                feet=[f["neutral"] for f in feet if f and f["visible"]]
+                floor=sample[check["b"]]["neutral"]
+                if feet:
+                    # A walking actor needs one planted foot, never both feet fixed.
+                    passed=(any(abs(f[3]-floor[1])/short<=tol and min(f[2],floor[2])>max(f[0],floor[0]) for f in feet)
+                            and max(f[3] for f in feet)<=floor[1]+tol*short)
+                else:passed=abs(a[3]-b[1])/short<=tol and min(a[2],b[2])>max(a[0],b[0])
+            else:passed=abs(a[3]-b[1])/short<=tol and min(a[2],b[2])>max(a[0],b[0])
         elif k=="separation": passed=gap+tol>=v and (dx>0 or dy>0)
         elif k=="submersion":
             # Only for a rectangular, axis-aligned cross-section and horizontal

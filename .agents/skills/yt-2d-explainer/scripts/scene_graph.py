@@ -266,6 +266,13 @@ def evaluate(scene,t,schedule):
         result["parts"]=track_values(scene,t,schedule)
     if scene.get("style") in ("flat_v2_3_8","flat_v2_3_9"):
         result["attachments"]=[a for a in scene.get("direction_v238",{}).get("attachments",[]) if schedule[a["event"]][0]<=t]
+    if scene.get("style")=="flat_v2_3_9":
+        result["routes"]=[]
+        for track in scene.get("behaviors",[]):
+            if track["kind"]=="route":
+                a,b=schedule[track["event"]]
+                result["routes"].append({"part":track["subject"],"nodes":track["parameters"]["nodes"],
+                                         "u":max(0,min(1,(t-a)/(b-a)))})
     return result
 
 def subject_bounds(scene,t,schedule):
